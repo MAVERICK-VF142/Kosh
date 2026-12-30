@@ -273,6 +273,12 @@ async function run() {
   await shareFile('bill.pdf', pdf(['Payment successful', 'Paid to', 'PAPER STORE', 'Rs. 1,140.00', '30 Dec 2026, 06:42 pm', 'UPI Ref No: 715210000003']), 'Download', 'file', 'application/pdf');
   await opened('a PDF receipt', 'PAPER STORE');
 
+  await sharePicture('blank', '#fff', '#fff', [['nothing', 40, 90]]);
+  await shows('What arrived: a picture of 1080 by 1700');
+  await press('Back');
+  await until('the page closes', () => page(`location.pathname !== '/unread'`));
+  step('a picture with no writing says so');
+
   await press('Home');
   await press('Add a payment');
   await press('Read a screenshot');

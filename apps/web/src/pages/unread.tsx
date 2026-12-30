@@ -16,6 +16,7 @@ export function UnreadPage() {
     <SubPage title="Nothing to save" onBack={close}>
       <div className="space-y-5">
         <p role="status">{seen?.say ?? 'Share a payment with Kosh to see it here.'}</p>
+        {seen && !seen.text && seen.about && <p className="text-muted">What arrived: {seen.about}. A screenshot of the receipt may work better.</p>}
         {seen?.text && (
           <section className="space-y-3">
             <h2 className="text-base">What Kosh read</h2>

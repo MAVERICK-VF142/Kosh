@@ -92,9 +92,10 @@ public class SharedPlugin extends Plugin {
         }
         try {
             if ("application/pdf".equals(getContext().getContentResolver().getType(picture))) {
-                read(InputImage.fromBitmap(firstPage(picture), 0), text, null);
+                read(InputImage.fromBitmap(firstPage(picture), 0), text, "a PDF with no writing Kosh could find", null);
             } else {
-                read(InputImage.fromFilePath(getContext(), picture), text, picture);
+                InputImage image = InputImage.fromFilePath(getContext(), picture);
+                read(image, text, "a picture of " + image.getWidth() + " by " + image.getHeight() + " with no writing Kosh could find", picture);
             }
         } catch (Exception | OutOfMemoryError unreadable) {
             unread(unreadable, text);
@@ -102,27 +103,30 @@ public class SharedPlugin extends Plugin {
     }
 
     /** `again` is the picture, when there are still other ways to look at it. */
-    private void read(InputImage image, String text, Uri again) {
+    private void read(InputImage image, String text, String about, Uri again) {
         TextRecognizer reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         reader
             .process(image)
             .addOnSuccessListener(result -> {
                 if (!result.getText().trim().isEmpty()) tell(inOrder(result));
-                else if (again != null) readOnPaper(again, text);
-                else tell(text);
+                else if (again != null) readOnPaper(again, text, about);
+                else tell(text, about);
             })
             .addOnFailureListener(error -> unread(error, text))
             .addOnCompleteListener(done -> reader.close());
     }
 
     /** A picture without a background looks empty: its text is drawn on black and on white, one above the other. */
-    private void readOnPaper(Uri picture, String text) {
+    private void readOnPaper(Uri picture, String text, String about) {
         try (InputStream file = getContext().getContentResolver().openInputStream(picture)) {
             Bitmap seen = BitmapFactory.decodeStream(file);
-            if (seen == null || !seen.hasAlpha() || seen.getHeight() > 4000) {
-                tell(text);
+            if (seen == null) throw new IOException("Not a picture");
+            if (seen.getHeight() > 4000 || (!seen.hasAlpha() && seen.getWidth() >= 1000)) {
+                tell(text, about);
                 return;
             }
+            // Small writing is easier to read enlarged.
+            if (seen.getWidth() < 1000 && seen.getHeight() <= 2000) seen = Bitmap.createScaledBitmap(seen, seen.getWidth() * 2, seen.getHeight() * 2, true);
             Bitmap paper = Bitmap.createBitmap(seen.getWidth(), seen.getHeight() * 2, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(paper);
             canvas.drawColor(Color.WHITE);
@@ -130,7 +134,7 @@ public class SharedPlugin extends Plugin {
             canvas.clipRect(0, seen.getHeight(), seen.getWidth(), seen.getHeight() * 2);
             canvas.drawColor(Color.BLACK);
             canvas.drawBitmap(seen, 0, seen.getHeight(), null);
-            read(InputImage.fromBitmap(paper, 0), text, null);
+            read(InputImage.fromBitmap(paper, 0), text, about, null);
         } catch (Exception | OutOfMemoryError unreadable) {
             unread(unreadable, text);
         }
@@ -183,7 +187,7 @@ public class SharedPlugin extends Plugin {
 
     private void unread(Throwable why, String text) {
         Log.w("Kosh", "A shared picture couldn't be read", why);
-        tell(text);
+        tell(text, "a file Kosh couldn't open (" + why.getClass().getSimpleName() + ")");
     }
 
     /** Top to bottom, then left to right, one line each. */
@@ -212,8 +216,14 @@ public class SharedPlugin extends Plugin {
     }
 
     private void tell(String text) {
+        tell(text, text.trim().isEmpty() ? "nothing Kosh can use" : "");
+    }
+
+    /** `about` says what came, for when there is no text to show. */
+    private void tell(String text, String about) {
         JSObject data = new JSObject();
         data.put("text", text);
+        data.put("about", about);
         notifyListeners("shared", data, true); // kept until the page listens
     }
 }
