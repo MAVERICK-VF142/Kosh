@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { isApp } from '../lib/api';
 import { commit, useOpen } from '../lib/books';
 import { lockOn, setLock } from '../lib/lock';
+import { remindOn, setRemind } from '../lib/remind';
 import { saveFile } from '../lib/save-file';
 import { toast } from '../lib/ui-state';
 import { today } from '../lib/words';
@@ -56,6 +57,8 @@ export function BooksSettings() {
       type === 'csv' ? saveFile(`kosh-${today()}.csv`, 'text/csv', toCsv(books)) : saveFile(`kosh-${today()}.json`, 'application/json', toJson(books, Date.now())),
   });
   const change = useMutation({ mutationFn: setLock });
+  const reminding = remindOn.use();
+  const changeReminders = useMutation({ mutationFn: setRemind });
   return (
     <>
       {isApp && (
@@ -64,6 +67,16 @@ export function BooksSettings() {
           <ul>
             <Row title={lock ? 'On' : 'Off'} detail="Uses the fingerprint, face or PIN of this phone">
               <RowButton label={lock ? 'Turn off' : 'Turn on'} about="app lock" disabled={change.isPending} onClick={() => change.mutate(!lock)} />
+            </Row>
+          </ul>
+        </Section>
+      )}
+      {isApp && (
+        <Section title="Reminders">
+          <Problem error={changeReminders.error} />
+          <ul>
+            <Row title={reminding ? 'On' : 'Off'} detail="Repeats and card bills, at 9 in the morning">
+              <RowButton label={reminding ? 'Turn off' : 'Turn on'} about="reminders" disabled={changeReminders.isPending} onClick={() => changeReminders.mutate(!reminding)} />
             </Row>
           </ul>
         </Section>

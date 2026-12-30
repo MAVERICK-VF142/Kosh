@@ -202,12 +202,29 @@ async function run() {
   await press("Don't save this one");
   step('a shared picture is read on the phone');
 
+  // A payment that repeats every week makes one alarm, and signing out removes it.
+  const alarms = () => (adb('shell', 'dumpsys', 'alarm').match(/^\s*tag=\S*TimedNotificationPublisher/gm) ?? []).length;
   await press('Home');
+  await press('Add a payment');
+  await type('Amount', '10');
+  await press('Groceries');
+  await page(`[...document.querySelectorAll('main button')].find((b) => b.textContent.includes('note or repeat')).click()`);
+  await until('the repeat choice', () => page(`(() => { const s = [...document.querySelectorAll('main select')].find((x) => [...x.options].some((o) => o.value === 'week')); if (!s) return false;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'week'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`));
+  await press('Save');
+  await shows('Coming up');
+  adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
+  const before = alarms();
   await press('Settings');
+  await press('Turn on: reminders');
+  await until('an alarm is set', () => alarms() > before);
+  step('a repeating payment sets a reminder');
+
   await press('Sign out');
   await until('signed out', () => page(`location.pathname === '/sign-in'`));
   await until('the copy is removed', () => files().length === 0);
-  step('signing out removed the copy');
+  await until('the reminder is removed', () => alarms() === before);
+  step('signing out removed the copy and the reminders');
 }
 
 try {
