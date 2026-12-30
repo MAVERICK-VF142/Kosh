@@ -54,7 +54,7 @@
     -webkit-tap-highlight-color: transparent;
   }
   h1 {
-    font-size: 2.125rem;
+    font-size: clamp(1.6rem, 8.5vw, 2.125rem);
     line-height: 1.1;
     font-weight: 700;
     font-stretch: 118%;
@@ -120,6 +120,22 @@
 .sheet[open] {
   animation: sheet-in 420ms var(--spring);
 }
+/* Saved: the sheet is put away. */
+.sheet-out[open] {
+  animation: sheet-out 260ms ease-in both;
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+.toast-in {
+  animation: sheet-in 420ms var(--spring);
+}
+/* Notes stacked in the wallet stay apart. */
+.note-edge {
+  box-shadow: 0 -6px 16px light-dark(rgb(16 18 63 / 0.14), rgb(6 6 28 / 0.4));
+}
 @keyframes sheet-in {
   from {
     transform: translateY(40%);
@@ -137,6 +153,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .note-in,
+  .toast-in,
   .sheet[open],
   ::view-transition-group(*),
   ::view-transition-old(*),

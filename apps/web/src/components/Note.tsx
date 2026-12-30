@@ -106,13 +106,14 @@ export function Pattern({ seed, className = '' }: { seed: string; className?: st
 }
 
 /** The security thread. Like the real one it goes from green to blue as the note is tilted. */
-const Thread = () => <span aria-hidden="true" className="note-thread absolute inset-y-0 left-[46%] w-1" />;
+/** With words on the note, it starts below them. */
+const Thread = ({ low }: { low: boolean }) => <span aria-hidden="true" className={`note-thread ${low ? 'mask-t-from-[calc(100%-6.5rem)] mask-t-to-[calc(100%-5rem)]' : ''} absolute inset-y-0 left-[46%] w-1`} />;
 
 export function Note({ seed, colour, className = '', children }: { seed: string; colour: NoteColour; className?: string; children?: ReactNode }) {
   return (
     <div className={`note relative overflow-hidden rounded-note ${className}`} style={noteStyle(colour)}>
       <Pattern seed={seed} />
-      <Thread />
+      <Thread low={Boolean(children)} />
       <div className="relative">{children}</div>
     </div>
   );

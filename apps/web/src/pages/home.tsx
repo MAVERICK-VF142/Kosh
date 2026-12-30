@@ -1,0 +1,180 @@
+import { balances, cardBill, report, type Books, type Me } from '@kosh/core';
+import { useMutation } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
+import { AccountSheet } from '../components/AccountSheet';
+import { ClashSheet } from '../components/ClashSheet';
+import { EntryList } from '../components/EntryList';
+import { Money } from '../components/Money';
+import { Blank, Note } from '../components/Note';
+import { Button, Page, Problem } from '../components/ui';
+import { api } from '../lib/api';
+import { useOpen } from '../lib/books';
+import { queries, useMe } from '../lib/session';
+import { hidden, setHidden } from '../lib/ui-state';
+import { dayName, monthName, sorted, today } from '../lib/words';
+
+const Avatar = ({ me }: { me: Me }) => (
+  <Link to="/settings" aria-label="Settings" className="grid size-12 shrink-0 place-items-center rounded-full bg-surface text-lg font-semibold">
+    {[...me.name][0]?.toUpperCase()}
+  </Link>
+);
+function HideButton() {
+  const hide = hidden.use();
+  const Icon = hide ? EyeOff : Eye;
+  return (
+    <button type="button" aria-pressed={hide} aria-label="Hide amounts" onClick={() => setHidden(!hide)} className="grid size-12 shrink-0 place-items-center rounded-full bg-surface">
+      <Icon aria-hidden="true" size={22} />
+    </button>
+  );
+}
+
+const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+
+/** An admin can reset a password. The owner always hears about it, on every device. */
+function ResetNotice({ at }: { at: number }) {
+  const seen = useMutation({
+    mutationFn: () => api('POST', '/auth/reset-seen'),
+    onSuccess: () => queries.invalidateQueries({ queryKey: ['me'] }),
+  });
+  return (
+    <section className="mb-6 rounded-sheet border border-alert p-5">
+      <h2>Your password was reset</h2>
+      <p className="mt-1 mb-4 text-muted">
+        The person who runs this server made a reset link, and it was used on {when.format(at)}. If that wasn't you, change your password in Settings and talk to them.
+      </p>
+      <Problem error={seen.error} />
+      <Button look="quiet" busy={seen.isPending} onClick={() => seen.mutate()}>
+        That was me
+      </Button>
+    </section>
+  );
+}
+
+function Clashes() {
+  const { clashes } = useOpen();
+  const [open, setOpen] = useState(false);
+  const first = clashes[0];
+  if (!first) return null;
+  return (
+    <section className="mb-6 rounded-sheet border border-action p-5">
+      <h2>{clashes.length === 1 ? 'One change needs you' : `${clashes.length} changes need you`}</h2>
+      <p className="mt-1 mb-4 text-muted">Kosh couldn't save these by itself. Nothing is lost.</p>
+      <Button look="quiet" onClick={() => setOpen(true)}>
+        Look at {clashes.length === 1 ? 'it' : 'the first'}
+      </Button>
+      {open && <ClashSheet key={first.id} clash={first} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+/** Accounts as notes in a wallet: each shows its top edge, the last one shows whole. */
+function Wallet({ books, now }: { books: Books; now: Map<string, number> }) {
+  const list = [...books.accounts].filter(([, a]) => !a.archived && ['bank', 'card', 'cash', 'wallet'].includes(a.kind));
+  const shown = list.slice(0, 5);
+  return (
+    <ul>
+      {shown.map(([id, a], i) => {
+        const paise = now.get(id) ?? 0;
+        const owed = a.kind === 'card' && paise < 0;
+        return (
+          <li key={id} className={i ? '-mt-[calc(55.5%-4.75rem)]' : ''}>
+            <Link to="/accounts/$id" params={{ id }} className="note-in block rounded-note" style={{ animationDelay: `${i * 60}ms` }}>
+              <Note seed={id} colour={a.note} className="note-edge aspect-[9/5] w-full">
+                <span className="block px-5 pt-2.5">
+                  <span className="block w-[55%] truncate font-semibold">{a.name}</span>
+                  <span className="block text-2xl/7">
+                    {owed && <span className="text-base font-semibold">You owe </span>}
+                    <Money paise={owed ? -paise : paise} />
+                  </span>
+                </span>
+              </Note>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function Home() {
+  const me = useMe().data!;
+  const { books, ready, problem } = useOpen();
+  const [adding, setAdding] = useState(false);
+  const day = today();
+  const month = day.slice(0, 7);
+  const now = balances(books);
+  const active = [...books.accounts].filter(([, a]) => !a.archived);
+  const have = active.filter(([, a]) => ['bank', 'cash', 'wallet'].includes(a.kind)).reduce((sum, [id]) => sum + (now.get(id) ?? 0), 0);
+  const r = report(books, `${month}-01`, `${month}-31`);
+  const bills = active.flatMap(([id, a]) => {
+    const bill = cardBill(books, id, day);
+    return bill && bill.duePaise > 0 ? [{ id, name: a.name, ...bill }] : [];
+  });
+  const recent = sorted(books).slice(0, 5);
+
+  return (
+    <Page title={monthName(month)} action={<><HideButton /><Avatar me={me} /></>}>
+      {me.adminResetAt && <ResetNotice at={me.adminResetAt} />}
+      <Clashes />
+      {!ready ? (
+        <p role="status" className="text-muted">{problem ?? 'Opening your books'}</p>
+      ) : !books.accounts.size ? (
+        <>
+          <Blank seed={me.id} colour={200} title="Add your first account" text="Start with the bank or cash you use most. You only need its name and what's in it now." />
+          <Button className="mt-5" onClick={() => setAdding(true)}>
+            Add an account
+          </Button>
+        </>
+      ) : (
+        <div className="space-y-8">
+          <section>
+            <h2 className="text-base font-semibold text-muted">In banks, wallets and cash</h2>
+            <p className="text-5xl">
+              <Money paise={have} />
+            </p>
+            <p className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
+              <span>
+                <Money paise={r.spending} /> <span className="text-muted">spent this month</span>
+              </span>
+              <span>
+                <Money paise={r.income} className="text-in" /> <span className="text-muted">received</span>
+              </span>
+            </p>
+          </section>
+          {bills.length > 0 && (
+            <ul className="divide-y divide-line rounded-sheet bg-surface px-5 py-1">
+              {bills.map((b) => (
+                <li key={b.id}>
+                  <Link to="/accounts/$id" params={{ id: b.id }} className="flex min-h-16 items-center justify-between gap-4 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{b.name} bill</span>
+                      <span className={`block text-sm ${b.dueOn && b.dueOn < day ? 'font-semibold text-alert' : 'text-muted'}`}>
+                        {b.dueOn ? `${b.dueOn < day ? 'Was due' : 'Due'} ${dayName(b.dueOn)}` : `Statement of ${dayName(b.statementOn)}`}
+                      </span>
+                    </span>
+                    <Money paise={b.duePaise} className="shrink-0 text-lg" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Wallet books={books} now={now} />
+          {recent.length > 0 && (
+            <section>
+              <div className="mb-3 flex items-center justify-between">
+                <h2>Latest</h2>
+                <Link to="/activity" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
+                  See all
+                </Link>
+              </div>
+              <EntryList entries={recent} books={books} />
+            </section>
+          )}
+        </div>
+      )}
+      {adding && <AccountSheet onClose={() => setAdding(false)} />}
+    </Page>
+  );
+}

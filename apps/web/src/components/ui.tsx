@@ -56,7 +56,7 @@ export const Problem = ({ error }: { error: Error | null }) => (
   </p>
 );
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, leaving = false, children }: { title: string; onClose: () => void; leaving?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -74,7 +74,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         onClose();
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className="sheet m-auto mb-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-sheet bg-surface p-0 text-ink sm:mb-auto sm:rounded-sheet"
+      className={`sheet ${leaving ? 'sheet-out' : ''} m-auto mb-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-sheet bg-surface p-0 text-ink sm:mb-auto sm:rounded-sheet`}
     >
       <div className="px-6 pt-4 pb-[calc(1.5rem+var(--bottom))]">
         <div className="mb-4 flex items-center justify-between gap-4">
@@ -93,7 +93,7 @@ export const Page = ({ title, back, action, children }: { title: string; back?: 
   <>
     <header className="mb-6 flex min-h-12 items-center gap-4">
       {back}
-      <h1 className="mr-auto">{title}</h1>
+      <h1 className="mr-auto min-w-0 wrap-anywhere">{title}</h1>
       {action}
     </header>
     {children}

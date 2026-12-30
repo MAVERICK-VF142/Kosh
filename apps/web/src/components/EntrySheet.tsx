@@ -1,0 +1,424 @@
+import {
+  balances, builtInCategories, disturbs, findTwin, formatPaise, newId, parseRupees, refundedSoFar, splitEvenly,
+  type Books, type Category, type Group,
+} from '@kosh/core';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Plus, X } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { api } from '../lib/api';
+import { commit, useBooks } from '../lib/books';
+import { fromGroup, toLines, type Form, type FormStart } from '../lib/form';
+import { entrySheet, toast } from '../lib/ui-state';
+import { dayName, describe, sorted, today } from '../lib/words';
+import { AccountSelect, AmountField, Choices, Select } from './controls';
+import { Money } from './Money';
+import { Button, Field, Problem, Sheet } from './ui';
+
+export function EntrySheet() {
+  const open = entrySheet.use();
+  if (!open) return null;
+  const close = () => entrySheet.set(null);
+  return 'id' in open ? <Existing key={open.id} id={open.id} onClose={close} /> : <Editor key="new" start={open.start} onClose={close} />;
+}
+
+const text = (paise: number) => (paise ? String(paise / 100) : '');
+
+/** What was used lately comes first. */
+function usual(books: Books): Form {
+  const recent = sorted(books).slice(0, 200);
+  const mine = (id: string | null) => {
+    const a = id ? books.accounts.get(id) : undefined;
+    return a && !a.archived && ['bank', 'card', 'cash', 'wallet'].includes(a.kind);
+  };
+  const last = recent.flatMap(([, g]) => g.lines.map((l) => l.from)).find(mine);
+  const any = [...books.accounts].find(([id]) => mine(id))?.[0];
+  return { type: 'out', paise: 0, account: last ?? any ?? '', to: '', category: '', shares: [], charge: { paise: 0, category: 'fees' }, on: today(), payee: '', note: '', pending: false };
+}
+
+function useCategories(kind: Category['kind']) {
+  const books = useBooks();
+  return useMemo(() => {
+    const uses = new Map<string, number>();
+    for (const g of books.groups.values()) for (const l of g.lines) if (l.category) uses.set(l.category, (uses.get(l.category) ?? 0) + 1);
+    return [...Object.entries(builtInCategories), ...books.categories]
+      .filter(([, c]) => c.kind === kind && !c.archived)
+      .sort(([a], [b]) => (uses.get(b) ?? 0) - (uses.get(a) ?? 0));
+  }, [books, kind]);
+}
+
+function CategoryPick({ kind, value, onChange, label }: { kind: Category['kind']; value: string; onChange: (v: string) => void; label: string }) {
+  const all = useCategories(kind);
+  const top = all.slice(0, 6);
+  const shown = value && !top.some(([k]) => k === value) ? [...top.slice(0, 5), ...all.filter(([k]) => k === value)] : top;
+  return (
+    <div className="space-y-3">
+      <Choices look="chips" label={label} value={value} onChange={onChange} options={shown.map(([k, c]) => [k, c.name] as const)} />
+      {all.length > 6 && (
+        <select aria-label={`More for ${label.toLowerCase()}`} value="" onChange={(e) => onChange(e.target.value)} className="min-h-12 rounded-control bg-transparent font-semibold text-ink underline underline-offset-4">
+          <option value="">More categories</option>
+          {all.map(([k, c]) => (
+            <option key={k} value={k}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function Editor({ start, id, before, onClose }: { start: FormStart; id?: string; before?: Group; onClose: () => void }) {
+  const books = useBooks();
+  const [form, setForm] = useState<Form>(() => ({ ...usual(books), ...start }));
+  const [amount, setAmount] = useState(text(form.paise));
+  const [charge, setCharge] = useState(text(form.charge.paise));
+  const [shares, setShares] = useState(() => form.shares.map((s) => ({ person: s.person, amount: text(s.paise) })));
+  const [more, setMore] = useState(Boolean(id && (form.payee || form.note || form.pending)));
+  const [sure, setSure] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const set = (change: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...change }));
+    setSure(null);
+  };
+  const people = [...books.accounts].filter(([, a]) => a.kind === 'person' && !a.archived);
+
+  const read = (value: string, what: string) => {
+    if (!value.trim()) return 0;
+    const paise = parseRupees(value);
+    if (paise === null) throw new Error(`${what} isn't a number Kosh can read. Type it like 249.50`);
+    return paise;
+  };
+
+  const save = useMutation({
+    mutationFn: async (warned: string | null) => {
+      const full: Form = {
+        ...form,
+        paise: read(amount, 'The amount'),
+        charge: { ...form.charge, paise: read(charge, 'The fee') },
+        shares: shares.map((s) => ({ person: s.person, paise: read(s.amount, 'A part') })),
+      };
+      const group: Group = {
+        on: full.on,
+        at: before?.on === full.on ? before.at : full.on === today() ? Date.now() : null,
+        payee: full.payee.trim(),
+        note: full.note.trim(),
+        status: full.pending ? 'pending' : 'posted',
+        refs: before?.refs ?? [],
+        refundOf: before?.refundOf ?? null,
+        lines: toLines(full),
+      };
+      const settled = disturbs(books, before ?? null, group)[0]?.[1];
+      const twin = before ? null : findTwin(books, group);
+      const warning = settled
+        ? `${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}. This changes that.`
+        : twin
+          ? `This looks like one you already have: ${describe(books.groups.get(twin.id)!, books).title}, ${dayName(books.groups.get(twin.id)!.on)}.`
+          : null;
+      if (warning && warned !== warning) {
+        setSure(warning);
+        return;
+      }
+      const key = id ?? newId();
+      const account = full.type === 'in' || full.type === 'out' ? full.account : full.to;
+      const was = balances(books).get(account) ?? 0;
+      await commit({ kind: 'group', id: key, body: group });
+      const now = was + (group.status === 'posted' ? change(group, account) : 0) - (before?.status === 'posted' ? change(before, account) : 0);
+      toast.set({
+        text: `Saved. ${books.accounts.get(account)?.name}: ${formatPaise(now)}`,
+        undo: () => commit({ kind: 'group', id: key, body: before ?? null }),
+      });
+      setLeaving(true);
+      setTimeout(onClose, 260);
+    },
+  });
+
+  if (!books.accounts.size)
+    return (
+      <Sheet title="Add an account first" onClose={onClose}>
+        <p className="text-muted">Kosh needs to know where the money comes from. Add your bank, card or cash in Accounts, then come back.</p>
+      </Sheet>
+    );
+
+  return (
+    <Sheet title={id ? 'Edit' : 'Add'} onClose={onClose} leaving={leaving}>
+      <form
+        className="space-y-5"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          save.mutate(sure);
+        }}
+      >
+        <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id} required />
+        <Choices
+          label="What happened"
+          value={form.type}
+          onChange={(type) => set({ type, category: '' })}
+          options={[
+            ['out', 'Spent'],
+            ['in', 'Received'],
+            ['move', 'Moved'],
+          ]}
+        />
+        {form.type === 'out' && <CategoryPick kind="expense" label="For" value={form.category} onChange={(category) => set({ category })} />}
+        {form.type === 'in' && <CategoryPick kind="income" label="As" value={form.category} onChange={(category) => set({ category })} />}
+        <AccountSelect label={form.type === 'in' ? 'Into' : 'From'} value={form.account} onChange={(account) => set({ account })} />
+        {form.type === 'move' && <AccountSelect label="To" value={form.to} not={form.account} onChange={(to) => set({ to })} />}
+
+        {form.type === 'out' && people.length > 0 && (
+          <fieldset className="space-y-3">
+            <legend className="mb-2 font-semibold">Split</legend>
+            {shares.map((s, i) => (
+              <div key={i} className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <AccountSelect label="Person" value={s.person} only={['person']} onChange={(person) => setShares(shares.map((x, j) => (j === i ? { ...x, person } : x)))} />
+                </div>
+                <div className="w-28 shrink-0">
+                  <AmountField label="Their part" value={s.amount} onChange={(e) => setShares(shares.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                </div>
+                <button type="button" aria-label="Remove this part" className="grid h-14 w-10 shrink-0 place-items-center" onClick={() => setShares(shares.filter((_, j) => j !== i))}>
+                  <X aria-hidden="true" size={20} />
+                </button>
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-x-5">
+              <button type="button" className="inline-flex min-h-12 items-center gap-2 font-semibold" onClick={() => setShares([...shares, { person: '', amount: '' }])}>
+                <Plus aria-hidden="true" size={20} /> {shares.length ? 'Another person' : 'Someone owes me a part'}
+              </button>
+              {shares.length > 0 && (
+                <button
+                  type="button"
+                  className="min-h-12 font-semibold underline underline-offset-4"
+                  onClick={() => {
+                    const parts = splitEvenly(parseRupees(amount) ?? 0, shares.length + 1);
+                    setShares(shares.map((s, i) => ({ ...s, amount: text(parts[i + 1]!) })));
+                  }}
+                >
+                  Split equally
+                </button>
+              )}
+            </div>
+          </fieldset>
+        )}
+
+        {more ? (
+          <div className="space-y-5">
+            <Field label="Date" type="date" value={form.on} max="2099-12-31" onChange={(e) => set({ on: e.target.value })} required />
+            <Field label={form.type === 'in' ? 'Who from' : 'Shop or person'} value={form.payee} maxLength={120} autoComplete="off" onChange={(e) => set({ payee: e.target.value })} />
+            {form.type === 'move' && (
+              <div className="grid grid-cols-2 gap-3">
+                <AmountField label="Fee or interest" value={charge} onChange={(e) => setCharge(e.target.value)} />
+                <Select label="It is" value={form.charge.category} onChange={(e) => set({ charge: { ...form.charge, category: e.target.value } })}>
+                  <option value="fees">A bank fee</option>
+                  <option value="interest">Loan interest</option>
+                </Select>
+              </div>
+            )}
+            <Field label="Note" value={form.note} maxLength={500} autoComplete="off" onChange={(e) => set({ note: e.target.value })} />
+            <label className="flex min-h-12 items-center gap-3 font-semibold">
+              <input type="checkbox" className="size-6 accent-action" checked={form.pending} onChange={(e) => set({ pending: e.target.checked })} />
+              Still pending at the bank
+            </label>
+          </div>
+        ) : (
+          <button type="button" className="min-h-12 text-left font-semibold underline underline-offset-4" onClick={() => setMore(true)}>
+            {dayName(form.on)}, {form.type === 'move' ? 'add a fee' : 'add a name'} or note
+          </button>
+        )}
+
+        <p role="alert" className="rounded-control border border-alert p-4 font-semibold empty:hidden">
+          {sure}
+        </p>
+        <Problem error={save.error} />
+        <div className="sticky bottom-0 -mx-6 bg-surface px-6 pt-2 pb-3">
+          <Button type="submit" busy={save.isPending} className="w-full">
+            {sure ? 'Save anyway' : 'Save'}
+          </Button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+const change = (g: Group, account: string) => g.lines.reduce((sum, l) => sum + (l.to === account ? l.paise : 0) - (l.from === account ? l.paise : 0), 0);
+
+interface Revision {
+  version: number;
+  at: number;
+  device: string;
+  body: Group | null;
+}
+const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+function History({ id }: { id: string }) {
+  const books = useBooks();
+  const list = useQuery({ queryKey: ['history', id], queryFn: () => api<Revision[]>('GET', `/records/${id}/history`), staleTime: 0 });
+  return (
+    <div className="space-y-2">
+      <h3 className="font-semibold">Changes</h3>
+      {list.isPending && <p className="text-muted">Loading changes</p>}
+      <Problem error={list.error} />
+      <ol className="space-y-2">
+        {list.data?.map((r) => (
+          <li key={r.version} className="text-sm">
+            <span className="font-semibold">{r.version === 1 ? 'Added' : r.body ? 'Changed' : 'Deleted'}</span>
+            {r.body && (
+              <>
+                {' '}
+                as {describe(r.body, books).title}, <Money paise={r.body.lines.reduce((s, l) => s + l.paise, 0)} />
+              </>
+            )}
+            <span className="block text-muted">
+              {when.format(r.at)}, {r.device}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Existing({ id, onClose }: { id: string; onClose: () => void }) {
+  const books = useBooks();
+  const [mode, setMode] = useState<'view' | 'edit' | 'refund'>('view');
+  const [history, setHistory] = useState(false);
+  const [sure, setSure] = useState(false);
+  const group = books.groups.get(id);
+  const act = useMutation({
+    mutationFn: async (body: Group | null) => {
+      await commit({ kind: 'group', id, body });
+      toast.set({ text: body ? 'Saved' : 'Deleted', undo: () => commit({ kind: 'group', id, body: group! }) });
+      onClose();
+    },
+  });
+  if (!group)
+    return (
+      <Sheet title="Not here any more" onClose={onClose}>
+        <p className="text-muted">This payment was deleted on another device.</p>
+      </Sheet>
+    );
+  const form = fromGroup(group, (a) => books.accounts.get(a)?.kind === 'person');
+  if (mode === 'edit' && form) return <Editor start={form} id={id} before={group} onClose={onClose} />;
+  if (mode === 'refund') return <Refund id={id} group={group} onClose={onClose} />;
+  const d = describe(group, books);
+  const settled = disturbs(books, group, null)[0]?.[1];
+  const refunded = refundedSoFar(books, id);
+  return (
+    <Sheet title={d.title} onClose={onClose}>
+      <div className="space-y-5">
+        <div>
+          <p className="text-4xl">
+            <Money paise={d.paise} sign={d.kind === 'in'} />
+          </p>
+          <p className="mt-1 text-muted">
+            {d.detail}. {dayName(group.on)}
+            {group.status === 'pending' && ', pending'}
+            {group.status === 'void' && ', failed'}
+          </p>
+          {group.note && <p className="mt-3">{group.note}</p>}
+          {refunded > 0 && (
+            <p className="mt-3 text-in">
+              <Money paise={refunded} /> refunded
+            </p>
+          )}
+          {group.refs.length > 0 && <p className="mt-3 text-sm text-muted">Reference {group.refs.join(', ')}</p>}
+        </div>
+        {group.lines.length > 1 && (
+          <ul className="divide-y divide-line">
+            {group.lines.map((l, i) => (
+              <li key={i} className="flex min-h-12 items-center justify-between gap-4">
+                <span>{l.to && l.from ? books.accounts.get(l.to)?.name : describe({ ...group, payee: '', lines: [l] }, books).title}</span>
+                <Money paise={l.paise} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {history && <History id={id} />}
+        <Problem error={act.error} />
+        {sure ? (
+          <div className="space-y-3">
+            <p className="font-semibold">
+              Delete this payment?
+              {settled && ` ${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}, and this changes that.`}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <Button look="quiet" onClick={() => setSure(false)}>
+                Keep it
+              </Button>
+              <Button look="danger" busy={act.isPending} onClick={() => act.mutate(null)}>
+                Delete
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            {group.status === 'pending' && (
+              <>
+                <Button busy={act.isPending} onClick={() => act.mutate({ ...group, status: 'posted' })}>
+                  It went through
+                </Button>
+                <Button look="quiet" busy={act.isPending} onClick={() => act.mutate({ ...group, status: 'void' })}>
+                  It failed
+                </Button>
+              </>
+            )}
+            {form && (
+              <Button look="quiet" onClick={() => setMode('edit')}>
+                Edit
+              </Button>
+            )}
+            {d.kind === 'out' && group.status === 'posted' && (
+              <Button look="quiet" onClick={() => setMode('refund')}>
+                Refund
+              </Button>
+            )}
+            <Button look="quiet" aria-expanded={history} onClick={() => setHistory(!history)}>
+              Changes
+            </Button>
+            <Button look="danger" onClick={() => setSure(true)}>
+              Delete
+            </Button>
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Money coming back for something bought. It lowers that category instead of counting as income. */
+function Refund({ id, group, onClose }: { id: string; group: Group; onClose: () => void }) {
+  const books = useBooks();
+  const own = group.lines.find((l) => l.from && !l.to)!;
+  const left = Math.max(0, own.paise - refundedSoFar(books, id));
+  const [amount, setAmount] = useState(text(left));
+  const [on, setOn] = useState(today());
+  const [account, setAccount] = useState(own.from!);
+  const [sure, setSure] = useState(false);
+  const save = useMutation({
+    mutationFn: async () => {
+      const paise = parseRupees(amount);
+      if (!paise) throw new Error('Enter an amount above zero');
+      if (paise > left && !sure) return setSure(true);
+      const key = newId();
+      const lines = [{ from: null, to: account, paise, category: own.category, adjustment: false }];
+      await commit({ kind: 'group', id: key, body: { on, at: null, payee: group.payee ? `Refund from ${group.payee}`.slice(0, 120) : 'Refund', note: '', status: 'posted', refs: [], refundOf: id, lines } });
+      toast.set({ text: 'Saved', undo: () => commit({ kind: 'group', id: key, body: null }) });
+      onClose();
+    },
+  });
+  return (
+    <Sheet title="Refund" onClose={onClose}>
+      <form className="space-y-5" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+        <AmountField big label="Amount refunded" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(false))} required />
+        <AccountSelect label="Into" value={account} onChange={setAccount} />
+        <Field label="Date" type="date" value={on} onChange={(e) => setOn(e.target.value)} required />
+        <p role="alert" className="font-semibold empty:hidden">
+          {sure && 'That is more than you paid.'}
+        </p>
+        <Problem error={save.error} />
+        <Button type="submit" className="w-full" busy={save.isPending}>
+          {sure ? 'Save anyway' : 'Save'}
+        </Button>
+      </form>
+    </Sheet>
+  );
+}
