@@ -1,6 +1,6 @@
 import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 import { Capacitor } from '@capacitor/core';
-import type { ApiError, SignedIn } from '@kosh/core';
+import type { ApiError, Me, SignedIn } from '@kosh/core';
 import { cleanServer } from './address';
 
 /**
@@ -22,13 +22,19 @@ export async function setServer(next: string) {
 }
 
 /** Reads the saved token. Called once, before the first screen. */
-export async function restore() {
-  if (!isApp) return;
+export async function restore(): Promise<Me | null> {
+  if (!isApp) return null;
   try {
     token = await SecureStorage.getItem('token');
+    const me = token && (await SecureStorage.getItem('me'));
+    return me ? (JSON.parse(me) as Me) : null;
   } catch {
     await forget(); // unreadable, for example after the phone's lock was reset: sign in again
+    return null;
   }
+}
+export async function keep(me: Me) {
+  if (isApp && token) await SecureStorage.setItem('me', JSON.stringify(me)).catch(() => undefined);
 }
 export async function remember(result: SignedIn) {
   if (!isApp || !result.token) return;
@@ -37,7 +43,8 @@ export async function remember(result: SignedIn) {
 }
 export async function forget() {
   token = null;
-  if (isApp) await SecureStorage.removeItem('token').catch(() => undefined);
+  if (!isApp) return;
+  for (const key of ['token', 'me']) await SecureStorage.removeItem(key).catch(() => undefined);
 }
 
 export class ApiFailure extends Error {

@@ -8,3 +8,4 @@ export * from './records';
 export * from './books';
 export * from './sync';
 export * from './replica';
+export * from './export';

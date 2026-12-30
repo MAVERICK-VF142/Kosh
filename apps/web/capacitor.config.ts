@@ -5,5 +5,8 @@ export default {
   appName: 'Kosh',
   webDir: 'dist-app',
   backgroundColor: '#0f1038',
-  plugins: { SystemBars: { style: 'DARK', initialViewportFitValueHint: 'cover' } },
+  plugins: {
+    SystemBars: { style: 'DARK', initialViewportFitValueHint: 'cover' },
+    CapacitorSQLite: { androidIsEncryption: true },
+  },
 } satisfies CapacitorConfig;

@@ -99,3 +99,26 @@ export const Page = ({ title, back, action, children }: { title: string; back?: 
     {children}
   </>
 );
+
+export const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="mb-8">
+    <h2 className="mb-2">{title}</h2>
+    <div className="rounded-sheet bg-surface px-5 py-2">{children}</div>
+  </section>
+);
+
+export const Row = ({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) => (
+  <li className="flex min-h-16 items-center justify-between gap-4 border-line py-2 not-last:border-b">
+    <div className="min-w-0">
+      <p className="truncate font-semibold">{title}</p>
+      {detail && <p className="truncate text-sm text-muted">{detail}</p>}
+    </div>
+    {children}
+  </li>
+);
+
+export const RowButton = ({ label, about, ...rest }: { label: string; about: string; onClick: () => void; disabled?: boolean }) => (
+  <button type="button" {...rest} aria-label={`${label}: ${about}`} className="min-h-12 shrink-0 px-2 font-semibold underline underline-offset-4 disabled:opacity-60">
+    {label}
+  </button>
+);
