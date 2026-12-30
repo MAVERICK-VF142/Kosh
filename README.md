@@ -4,7 +4,7 @@ A money manager for bank accounts, credit cards, cash and money lent to people. 
 
 Runs as a website and as an Android app built with Capacitor. The server is one small container on an OCI Always Free VM. GitHub Actions does all the building.
 
-**What works:** accounts, cards with their bills, cash, wallets and people; spending, income, transfers, splits, refunds and settling up; matching with the bank; search and month summaries; bank statements from CSV and Excel; pasted or shared payment messages and pictures; export; sync between devices; working offline and an app lock on Android; authenticator codes.
+**What works:** accounts, cards with their bills, cash, wallets and people; spending, income, transfers, splits, refunds and settling up; matching with the bank; search and month summaries; bank statements from CSV, Excel and PDF; repeating payments with reminders on Android; budgets and what's safe to spend; saved cards; pasted or shared payment messages and pictures; export; sync between devices; working offline and an app lock on Android; authenticator codes.
 
 **Not proven yet:** the payment and statement readers were written without real receipts or bank files, so check what they fill in. Real, anonymised samples are the most useful thing to add. What's next is in the [roadmap](docs/research/KOSH-ULTIMATE-ROADMAP.md).
 

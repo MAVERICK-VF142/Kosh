@@ -10,7 +10,7 @@ import { toast } from '../lib/ui-state';
 import { dayName, plainDay, today } from '../lib/words';
 import { Select } from './controls';
 import { Money } from './Money';
-import { Bottom, Button, Problem, SubPage } from './ui';
+import { Bottom, Button, Field, Problem, SubPage } from './ui';
 
 /**
  * What a new line becomes: "c:food" is a category, "a:<id>" a move to or from that account, "fix" a
@@ -172,28 +172,59 @@ function Review({ id, table, columns, onClose }: { id: string; table: Table; col
 
 export function ImportForm({ id, onClose }: { id: string; onClose: () => void }) {
   const account = useBooks().accounts.get(id)!;
+  const [file, setFile] = useState<File | null>(null);
   const [table, setTable] = useState<Table | null>(null);
   const [columns, setColumns] = useState<Columns | null>(null);
   const read = useMutation({
-    mutationFn: readStatementFile,
+    mutationFn: ({ from, password }: { from: File; password?: string }) => readStatementFile(from, password),
     onSuccess: (t) => {
       setTable(t);
       setColumns(guessColumns(t));
     },
   });
+  // By name: the PDF code, with its error class, is only loaded when needed.
+  const locked = read.error?.name === 'Locked' || (read.isPending && Boolean(read.variables.password));
+  const pdf = file?.name.toLowerCase().endsWith('.pdf');
   return (
     <SubPage title={`${account.name} statement`} onBack={onClose}>
       {!table ? (
         <div className="space-y-5">
-          <p className="text-muted">Download the statement from your bank as Excel or CSV, then choose it here. It's read on this device and the file isn't sent anywhere.</p>
-          <label className="flex min-h-14 cursor-pointer items-center justify-center rounded-control bg-action px-6 font-semibold text-on-action has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
-            {read.isPending ? 'Reading' : 'Choose a file'}
-            <input type="file" className="sr-only" onChange={(e) => e.target.files?.[0] && read.mutate(e.target.files[0])} />
+          <p className="text-muted">Choose the statement from your bank: Excel, CSV or PDF. It's read on this device and the file isn't sent anywhere.</p>
+          {locked && file && (
+            <form
+              className="space-y-5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                read.mutate({ from: file, password: String(new FormData(e.currentTarget).get('password')) });
+              }}
+            >
+              <Field label="Password of this file" name="password" type="password" autoComplete="off" required hint="Your bank's email says what it is. Kosh doesn't keep it." />
+              <Problem error={read.error} />
+              <Button type="submit" className="w-full" busy={read.isPending}>
+                Open the file
+              </Button>
+            </form>
+          )}
+          <label className={`flex min-h-14 cursor-pointer items-center justify-center rounded-control px-6 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink ${locked ? 'border border-edge' : 'bg-action text-on-action'}`}>
+            {read.isPending && !locked ? 'Reading' : locked ? 'Choose another file' : 'Choose a file'}
+            <input
+              type="file"
+              className="sr-only"
+              onChange={(e) => {
+                const from = e.target.files?.[0];
+                if (!from) return;
+                setFile(from);
+                read.mutate({ from });
+              }}
+            />
           </label>
-          <Problem error={read.error} />
+          {!locked && <Problem error={read.error} />}
         </div>
       ) : columns ? (
-        <Review id={id} table={table} columns={columns} onClose={onClose} />
+        <>
+          {pdf && <p className="mb-5 rounded-control border border-edge p-4">A PDF is harder to read than Excel or CSV. Check these against the statement, and look for any that are missing.</p>}
+          <Review id={id} table={table} columns={columns} onClose={onClose} />
+        </>
       ) : (
         <PickColumns table={table} onPick={setColumns} />
       )}
