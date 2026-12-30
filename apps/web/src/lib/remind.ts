@@ -27,7 +27,8 @@ export function remind(books: Books, today: Day): Promise<void> {
       await clear();
       const now = Date.now();
       const notifications = list
-        .map(({ title, body, on, page }, i) => ({ id: i + 1, title, body, schedule: { at: new Date(`${on}T09:00:00`), allowWhileIdle: true }, extra: page }))
+        // Not exact: Kosh has no permission for that, and asking opens a settings page instead of setting the alarm.
+        .map(({ title, body, on, page }, i) => ({ id: i + 1, title, body, isExactNotification: false, schedule: { at: new Date(`${on}T09:00:00`), allowWhileIdle: true }, extra: page }))
         .filter((n) => n.schedule.at.getTime() > now);
       if (notifications.length) await LocalNotifications.schedule({ notifications });
     })
