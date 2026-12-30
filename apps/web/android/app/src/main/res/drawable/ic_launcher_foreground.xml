@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same drawing as public/icon.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="54" android:translateY="54" android:scaleX="0.8" android:scaleY="0.8">
+        <path android:fillColor="#FF6FB5" android:pathData="M-25,-27h50a5,5 0 0 1 5,5v24a5,5 0 0 1 -5,5h-50a5,5 0 0 1 -5,-5v-24a5,5 0 0 1 5,-5z" />
+        <path android:fillColor="#3FE0F0" android:pathData="M-28,-17h56a5,5 0 0 1 5,5v24a5,5 0 0 1 -5,5h-56a5,5 0 0 1 -5,-5v-24a5,5 0 0 1 5,-5z" />
+        <path android:fillColor="#FFC02E" android:pathData="M-31,-7h62a5,5 0 0 1 5,5v24a5,5 0 0 1 -5,5h-62a5,5 0 0 1 -5,-5v-24a5,5 0 0 1 5,-5z" />
+        <path android:strokeColor="#10123F" android:strokeWidth="3" android:pathData="M-9,10a9,9 0 1 1 18,0a9,9 0 1 1 -18,0z" />
+    </group>
+</vector>

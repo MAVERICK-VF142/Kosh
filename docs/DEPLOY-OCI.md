@@ -2,20 +2,22 @@
 
 Works like Gurukul: push to `main`, GitHub Actions tests and builds, the server pulls the image and restarts. **Nothing is ever built on the VM.**
 
-> This is the plan. The workflows and scripts don't exist yet; they arrive in [Phase 0](PHASES.md).
+> The scripts and workflows exist and are tried in GitHub Actions. The server itself isn't set up yet.
 
 ## Pipeline
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `ci.yml` | Pull requests, and called by `deploy.yml` | Lint, types, tests, build, dependency audit, secrets scan |
-| `deploy.yml` | Push to `main` | CI → image for `amd64` and `arm64` → GHCR → SSH → `deploy.sh` |
-| `android-build.yml` | Pull requests touching the app | Unsigned test APK as a download |
-| `android-release.yml` | Started by hand, from `main` | Signed APK attached to a GitHub Release |
+| `ci.yml` | Pull requests, and called by `deploy.yml` | Lint, types, tests, build, dependency audit, secrets scan, and a **release drill**: deploys, backs up, restores and recovers from a broken release with real containers |
+| `deploy.yml` | Push to `main` | CI → image for `amd64` and `arm64` → GHCR → asks the server to start it. By hand with an older commit: goes back to it |
+| `android.yml` | Pull requests touching the app | A test APK as a download |
+| | By hand, from `main` | Signed APK attached to a GitHub Release |
 
-`deploy.sh <commit>` on the server: pull the image, back up the database, restart, wait for `/ready`. If it doesn't become healthy, the previous version returns automatically.
+`deploy.sh <commit>` on the server: pull the image, back up the database, restart, wait until healthy. If it doesn't become healthy, the previous version returns automatically.
 
-SQLite allows one writing process, so the new version can't start beside the old one as Gurukul's does. Expect a short gap on each deploy; the phone app keeps working through it from its outbox.
+**Database changes must only add things**, because the previous version may have to run on them after a rollback.
+
+SQLite allows one writing process, so the new version can't start beside the old one as Gurukul's does. Expect a short gap on each deploy.
 
 ## Fitting on the VM
 
@@ -34,31 +36,55 @@ The image is built for both, so either works. Target: the container stays **unde
 
 - Kosh uses `/opt/kosh`, project name `kosh` and `127.0.0.1:8090`. Gurukul keeps `/opt/usms` and 8080.
 - Kosh's cleanup removes only old `kosh` images.
-- **Gurukul's `deploy.sh` deletes every image no container is using, including Kosh's previous release.** So Kosh's rollback must be able to pull that image from GHCR again, unlike Gurukul's, which assumes it's still on disk.
+- **Gurukul's `deploy.sh` deletes every image no container is using, including Kosh's previous release.** So going back a version is best done by running **Deploy** by hand, which can pull the image again.
 - Gurukul's deploy wants 900 MB free to start its second API. Check `free -h` before adding Kosh.
 
 ## Set up once
 
 ### Server
-1. Install Docker if it isn't there, and create `/opt/kosh` (mode 700).
-2. Create `/opt/kosh/.env` (mode 600) with `PUBLIC_ORIGIN` and `WEB_PORT=8090`.
-3. Point your subdomain's DNS at the server.
-4. Add an nginx site forwarding to `127.0.0.1:8090`, and get a certificate with certbot.
+1. Install Docker, `gpg` and (for off-server backups) `rclone`. Create `/opt/kosh`, mode 700, owned by a user `kosh` that is in the `docker` group and used for nothing else.
+2. Copy `docker-compose.prod.yml` and `deploy/{lib,deploy,backup,restore,gate}.sh` into it. Copy `deploy/env.example` to `/opt/kosh/.env`, fill it in, mode 600.
+3. Add your backup key as `backup.pub.asc` ([Backups](#backups)).
+4. Point your subdomain's DNS at the server, add `deploy/nginx-site.conf.example` as a site, and get a certificate with certbot.
 5. Open 80 and 443 in both the OCI security list and the VM's own firewall.
+6. Make an SSH key only for Kosh. In `~/.ssh/authorized_keys` put this in front of it, so it can deploy and do nothing else:
 
-### GitHub secrets
+   `command="/opt/kosh/gate.sh",restrict ssh-ed25519 AAAA…`
+7. Nightly backup: copy `deploy/kosh-backup.*` to `/etc/systemd/system`, then `systemctl enable --now kosh-backup.timer`. Read its log with `journalctl -u kosh-backup`.
 
-| Secret | Value |
-| --- | --- |
-| `OCI_HOST`, `OCI_USER`, `OCI_SSH_KEY` | Server address, SSH user, private key made for Kosh |
-| `OCI_KNOWN_HOSTS` | The server's SSH host key, so deploys can't be sent to an impostor |
-| `GHCR_PULL_TOKEN` | Token with `read:packages` only |
-| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Signing key for the APK |
+The scripts are copied by hand on purpose: GitHub can't change what runs on the server. If they change, the deploy shows a warning.
 
-App secrets stay in the server's `.env` and never go to GitHub.
+### GitHub
 
-### First user
-Created by a command inside the container, which asks for the password so it doesn't land in shell history.
+Settings → Secrets and variables → Actions.
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Variable | `DEPLOY` | `on`. **Until then, deploys stop after building the image** |
+| Secret | `OCI_HOST`, `OCI_USER` | Server address and SSH user. Secrets, because logs of a public repository are public |
+| Secret | `OCI_KNOWN_HOSTS` | Output of `ssh-keyscan <server>`, checked against the server |
+| Variable | `PUBLIC_ORIGIN` | `https://<your-domain>`, filled in for you in the app |
+| Secret | `OCI_SSH_KEY` | The private key from step 6 |
+| Secret | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` | Signing key for the app |
+
+No registry password is needed: each deploy uses GitHub's own token, which stops working when the job ends. App settings stay in the server's `.env`.
+
+To make the signing key, once, on your computer:
+
+```
+keytool -genkeypair -keystore kosh.jks -alias kosh -keyalg RSA -keysize 4096 -validity 20000 -dname "CN=Kosh"
+base64 -w0 kosh.jks
+```
+
+### First admin
+
+In `/opt/kosh`, after the first deploy. The password is asked for, so it doesn't land in shell history. Keep the recovery code it prints.
+
+```
+TAG=$(cat .release) docker compose -f docker-compose.prod.yml exec kosh node cli.mjs create-admin you@example.com "Your name"
+```
+
+Everyone else joins from an invite link made in **Settings → People on this server**.
 
 ## Android app
 
@@ -74,15 +100,31 @@ Built with Node 24 and Java 21, as in Gurukul. You don't need Android Studio or 
 ## Backups
 
 - **When:** every night, and before every deploy.
-- **How:** SQLite's online backup, checked with `PRAGMA integrity_check`, encrypted with GPG, copied off the server with rclone. Never copy the live file directly.
-- **Kept:** 30 nights and 12 months.
-- The passphrase is stored away from the server. Without it no backup opens.
-- `restore-drill.sh` restores the latest copy to a temporary place and compares totals. Run it monthly.
+- **How:** SQLite's online backup, checked, then encrypted for your **public** key and copied off the server with rclone. The server can make backups but can't open them.
+- **Kept:** 30 daily and 12 monthly.
+
+Make the key once, on your computer, and copy only the public half to the server:
+
+```
+gpg --quick-gen-key "Kosh backups" default default never
+gpg --armor --export "Kosh backups" > backup.pub.asc
+gpg --armor --export-secret-keys "Kosh backups" > KEEP-THIS-SAFE.asc
+```
+
+Keep the secret half in two places away from the server. **Without it no backup can be opened, by anyone.**
+
+To restore, from the computer with the key:
+
+```
+gpg --decrypt kosh-….db.gpg | ssh you@server /opt/kosh/restore.sh
+```
+
+The replaced database is kept beside the new one. Try this once a month with a copy.
 
 ## If something breaks
 
-| Need | In `/opt/kosh` |
+| Need | Do |
 | --- | --- |
-| See the logs | `docker compose -f docker-compose.prod.yml logs --tail 100` |
-| Go back one version | `./rollback.sh` |
-| Restore data | Stop the container, restore the backup, start it again |
+| See the logs | In `/opt/kosh`: `TAG=$(cat .release) docker compose -f docker-compose.prod.yml logs --tail 100` |
+| Go back a version | Run **Deploy** by hand with the older commit, or `./deploy.sh $(cat .release.previous)` on the server |
+| Restore data | See [Backups](#backups) |

@@ -1,16 +1,18 @@
 # Phases
 
+> **Replaced** on 30 December 2026 by the [roadmap](research/KOSH-ULTIMATE-ROADMAP.md). Kept for reference.
+
 Each phase ends with something usable. The next starts only when "Done when" is true.
 
 ## Phase 0: Foundation
-Repo, checks, sign-in, an empty app shell with the design tokens, and the whole pipeline.
+Repo, checks, sign-in, invites, an empty app shell with the design tokens, and the whole pipeline.
 
-**Done when:** a push to `main` goes live on your domain, a broken release rolls itself back, a test APK installs on your phone and signs in, and memory use has been measured on the VM.
+**Done when:** a push to `main` goes live on your domain, a broken release rolls itself back, a test APK installs on your phone and signs in, a second person has joined by invite, and memory use has been measured on the VM.
 
 ## Phase 1: Track money by hand
 Accounts, entries, transfers, categories, cards with dues, people, splits, Home, Activity, CSV and JSON export, nightly backups.
 
-**Done when:** a week of real spending is in Kosh, every balance matches your bank, and a backup has been restored successfully.
+**Done when:** a week of real spending is in Kosh, tests show no user can reach another's data, every balance matches your bank, and a backup has been restored successfully.
 
 ## Phase 2: Share to save
 Share target, text recognition, parser, confirm sheet, duplicates, remembered shops, offline outbox.

@@ -1,0 +1,83 @@
+name: Android
+# Pull requests: a test app to try on a phone. By hand from main: the signed app, as a GitHub Release.
+on:
+  pull_request:
+    paths: [apps/web/**, packages/**, pnpm-lock.yaml, .github/workflows/android.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test-app:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kosh/web build:app
+      - name: The Android project is up to date with the packages
+        run: git diff --exit-code apps/web/android
+      - name: Build, and check the release version too
+        working-directory: apps/web/android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+      - name: Code checks
+        if: ${{ !cancelled() }}
+        working-directory: apps/web/android
+        run: ./gradlew --no-daemon :app:lintDebug --stacktrace
+      - name: The app is locked down
+        working-directory: apps/web/android/app/build
+        run: |
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt" dump xmltree --file AndroidManifest.xml outputs/apk/release/app-release-unsigned.apk > m.txt
+          ! grep -q 'debuggable.*=true' m.txt; ! grep -q 'usesCleartextTraffic.*=true' m.txt; grep -q 'allowBackup.*=false' m.txt
+          "$aapt" dump permissions outputs/apk/release/app-release-unsigned.apk
+          ls -l outputs/apk/*/*.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: kosh-test-app, path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error, retention-days: 14 }
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: android-release
+    permissions: { contents: write }
+    env:
+      KOSH_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      # No caches: what is signed comes from this commit and the locked packages only.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 21 }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm --filter @kosh/web build:app
+        env: { VITE_SERVER: "${{ vars.PUBLIC_ORIGIN }}" }
+      - name: Signed app
+        working-directory: apps/web/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KOSH_KEYSTORE: ${{ runner.temp }}/kosh.jks
+          KOSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::ANDROID_KEYSTORE_BASE64 isn't set (docs/DEPLOY-OCI.md)."; exit 1; }
+          trap 'rm -f "$KOSH_KEYSTORE"' EXIT
+          (umask 077; base64 -d <<<"$KEYSTORE" > "$KOSH_KEYSTORE")
+          ./gradlew --no-daemon :app:assembleRelease
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/kosh-0.1.$KOSH_VERSION_CODE.apk"
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "app-v0.1.$KOSH_VERSION_CODE" "$RUNNER_TEMP/kosh-0.1.$KOSH_VERSION_CODE.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Kosh for Android 0.1.$KOSH_VERSION_CODE" --generate-notes

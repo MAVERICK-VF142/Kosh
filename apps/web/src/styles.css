@@ -1,0 +1,149 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/anek-latin/standard.css';
+
+/* docs/DESIGN.md: banknotes by daylight (light) and under a UV lamp (dark). Colours are used by name only. */
+@theme inline {
+  --color-*: initial;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+  --color-in: var(--in);
+  --color-alert: var(--alert);
+  --font-sans: 'Anek Latin Variable', system-ui, sans-serif;
+  --radius-note: 18px;
+  --radius-sheet: 28px;
+  --radius-control: 16px;
+}
+
+:root {
+  color-scheme: dark;
+  --ground: light-dark(#e9ebf7, #0f1038);
+  --surface: light-dark(#ffffff, #1b1d55);
+  --ink: light-dark(#10123f, #f0f1ff);
+  --muted: light-dark(#50547f, #b0b4e3);
+  --line: light-dark(#d3d7ee, #32367c);
+  /* Outlines of things you can use need 3:1 */
+  --edge: light-dark(#7a7fae, #7378c4);
+  --in: light-dark(#0b6b45, #5fe3a1);
+  --alert: light-dark(#a81e62, #ff94bd);
+  --action: #ffc02e;
+  --on-action: #10123f;
+  --spring: linear(0, 0.36 12%, 0.82 28%, 1.03 42%, 1.05 52%, 1.01 72%, 1);
+  /* Android's WebView gets these from Capacitor; browsers from env(). */
+  --top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    background: var(--ground);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+    color: var(--ink);
+    font: 450 1rem/1.5 var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1 {
+    font-size: 2.125rem;
+    line-height: 1.1;
+    font-weight: 700;
+    font-stretch: 118%;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: 1.25rem;
+    line-height: 1.25;
+    font-weight: 650;
+    font-stretch: 110%;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  button,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+  dialog::backdrop {
+    background: rgb(6 6 28 / 0.7);
+  }
+}
+
+@utility amount {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 85%;
+  font-weight: 600;
+}
+
+.note {
+  --tilt: 0;
+  color: light-dark(var(--text), var(--ink));
+  background: light-dark(var(--fill), oklch(from var(--glow) 0.29 0.085 h));
+  touch-action: pan-y;
+}
+.note-lines {
+  color: light-dark(color-mix(in srgb, var(--text) 40%, transparent), color-mix(in srgb, var(--glow) 70%, transparent));
+}
+.note-thread {
+  background: repeating-linear-gradient(
+    oklch(0.8 0.15 calc(185 + var(--tilt) * 55)) 0 14px,
+    transparent 14px 20px
+  );
+}
+
+/* The one opening moment: notes rise out of the wallet. */
+.note-in {
+  animation: note-in 900ms var(--spring) both;
+}
+@keyframes note-in {
+  from {
+    transform: translateY(120px) rotate(0deg);
+  }
+}
+
+.sheet[open] {
+  animation: sheet-in 420ms var(--spring);
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(40%);
+  }
+}
+
+.tab-mark {
+  transition: transform 420ms var(--spring);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-in,
+  .sheet[open],
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .tab-mark {
+    transition: none;
+  }
+}
