@@ -19,7 +19,8 @@ import { Button, Field, Problem, Sheet } from './ui';
 export function EntrySheet() {
   const open = entrySheet.use();
   if (!open) return null;
-  const close = () => entrySheet.set(null);
+  // Only itself: a payment shared a moment later may have opened the next sheet already.
+  const close = () => entrySheet.get() === open && entrySheet.set(null);
   if ('paste' in open) return <Paste onClose={close} />;
   if ('id' in open) return <Existing key={open.id} id={open.id} onClose={close} />;
   return <New key={open.capture?.id ?? 'new'} {...open} onClose={close} />;
