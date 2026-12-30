@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { useOpen, which } from '../lib/books';
 import { arrived, inbox } from '../lib/inbox';
 import { queries, useSignedIn } from '../lib/session';
+import { InsightLine } from './insights';
 import { Budgets, SafeLine } from './plan';
 import { ComingUp } from './repeats';
 import { hidden, setHidden } from '../lib/ui-state';
@@ -162,7 +163,10 @@ export function Home() {
               </span>
             </p>
           </section>
-          <SafeLine books={books} />
+          <div className="space-y-3 empty:hidden">
+            <SafeLine books={books} />
+            <InsightLine books={books} />
+          </div>
           {bills.length > 0 && (
             <ul className="divide-y divide-line rounded-sheet bg-surface px-5 py-1">
               {bills.map((b) => (

@@ -17,3 +17,4 @@ export * from './repeat';
 export * from './safe';
 export * from './budget';
 export * from './family';
+export * from './insights';

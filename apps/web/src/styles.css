@@ -14,6 +14,8 @@
   --color-on-action: var(--on-action);
   --color-in: var(--in);
   --color-alert: var(--alert);
+  --color-chart: var(--chart);
+  --color-chart-past: var(--edge);
   --font-sans: 'Anek Latin Variable', system-ui, sans-serif;
   --radius-note: 18px;
   --radius-sheet: 28px;
@@ -32,6 +34,8 @@
   --in: light-dark(#0b6b45, #5fe3a1);
   --alert: light-dark(#a81e62, #ff94bd);
   --action: #ffc02e;
+  /* Marks in charts need 3:1, which the yellow only has on dark. */
+  --chart: light-dark(#b87500, #ffc02e);
   --on-action: #10123f;
   --spring: linear(0, 0.36 12%, 0.82 28%, 1.03 42%, 1.05 52%, 1.01 72%, 1);
   /* Android's WebView gets these from Capacitor; browsers from env(). */

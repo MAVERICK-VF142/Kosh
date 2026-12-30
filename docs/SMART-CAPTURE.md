@@ -1,6 +1,6 @@
 # Smart capture
 
-> **As built, 30 December 2026.** `SharedPlugin.java` reads pictures with ML Kit's Latin model on the phone and never copies them. The reader is `packages/core/src/read-payment.ts` and the matching is `apps/web/src/lib/capture.ts`. There is one careful general reader, not one per app. The layouts in its tests are invented, not collected, so no accuracy is claimed yet. Every capture is checked by the person before it's saved. ML Kit itself may send Google usage statistics, never the picture.
+> **As built, 30 December 2026.** `SharedPlugin.java` reads pictures with ML Kit's Latin model on the phone and never copies them. The reader is `packages/core/src/read-payment.ts` and the matching is `apps/web/src/lib/capture.ts`. There is one careful general reader, not one per app. The BHIM and Samsung Wallet layouts in its tests follow real screenshots with made-up details; the others are invented, so no accuracy is claimed yet. Every capture is checked by the person before it's saved. ML Kit itself may send Google usage statistics, never the picture.
 
 You pay, tap **Share** in the UPI app and pick Kosh. A filled-in sheet opens. You tap **Save**.
 
@@ -16,7 +16,7 @@ Everything before saving happens on the phone, without internet.
 
 ## 1. Get the text
 
-Android gives Kosh text or an image. Images go through ML Kit with the Latin script model, and the plugin's copy of the image is deleted once it has been read. Several images shared together become several captures. PDFs come later.
+Android gives Kosh text or an image. Images go through ML Kit with the Latin script model, and the plugin's copy of the image is deleted once it has been read. Several images shared together become several captures. Of a PDF, the first page is read the same way. A picture without a background is tried again on white and on black. "Read a screenshot" on the add page opens the phone's own picker, for apps whose share list doesn't show Kosh.
 
 The website has no share target in v1. It has a **Paste payment text** box using the same parser.
 

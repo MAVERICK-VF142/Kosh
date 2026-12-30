@@ -1,7 +1,7 @@
 // Uses the real app on an Android emulator: saves, loses the internet, is killed, comes back, signs out.
 // Run by .github/workflows/android.yml with a Kosh server on port 4100.  node trial.mjs <test.apk> <release.apk>
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 
 const APP = 'app.kosh.money';
@@ -101,13 +101,28 @@ async function sharePicture(name, back, ink, rows) {
   const drawn = await page(`(() => { const c = document.createElement('canvas'); c.width = 1080; c.height = 1700; const p = c.getContext('2d'); p.fillStyle = '${back}'; p.fillRect(0, 0, 1080, 1700); p.fillStyle = '${ink}';
     ${JSON.stringify(rows)}.reduce((y, [t, size, x, right]) => { p.font = size + 'px sans-serif'; p.textAlign = 'left'; p.fillText(t, x, y + size); if (right) { p.textAlign = 'right'; p.fillText(right, 1010, y + size); } return y + size * 2; }, 60);
     return c.toDataURL('image/png').split(',')[1]; })()`);
-  writeFileSync(`${name}.png`, Buffer.from(drawn, 'base64'));
-  adb('push', `${name}.png`, `/sdcard/Pictures/${name}.png`);
+  await shareFile(`${name}.png`, Buffer.from(drawn, 'base64'), 'Pictures', 'images/media', 'image/png');
+}
+async function shareFile(name, bytes, folder, list, type) {
+  writeFileSync(name, bytes);
+  adb('push', name, `/sdcard/${folder}/${name}`);
   adb('shell', 'content call --method scan_volume --uri content://media --arg external_primary');
-  const picture = await until('Android knows the picture', () => /_id=(\d+)/.exec(adb('shell', `content query --uri content://media/external/images/media --projection _id --where "_display_name='${name}.png'"`))?.[1]);
-  // The share menu lets Kosh open the picture. `am` does that only for the address in -d.
-  const address = `content://media/external/images/media/${picture}`;
-  share(['-d', address, '--eu', 'android.intent.extra.STREAM', address, '--grant-read-uri-permission'], 'image/png');
+  const id = await until('Android knows the file', () => /_id=(\d+)/.exec(adb('shell', `content query --uri content://media/external/${list} --projection _id --where "_display_name='${name}'"`))?.[1]);
+  // The share menu lets Kosh open the file. `am` does that only for the address in -d.
+  const address = `content://media/external/${list}/${id}`;
+  share(['-d', address, '--eu', 'android.intent.extra.STREAM', address, '--grant-read-uri-permission'], type);
+}
+/** The smallest PDF with these lines on it. */
+function pdf(lines) {
+  const drawing = `BT /F 22 Tf 60 760 Td 40 TL ${lines.map((l) => `(${l}) Tj T*`).join(' ')} ET`;
+  const parts = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>', `<< /Length ${drawing.length} >>\nstream\n${drawing}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let file = '%PDF-1.4\n';
+  const starts = parts.map((p, i) => {
+    const at = file.length;
+    file += `${i + 1} 0 obj\n${p}\nendobj\n`;
+    return at;
+  });
+  return Buffer.from(`${file}xref\n0 6\n0000000000 65535 f \n${starts.map((s) => `${String(s).padStart(10, '0')} 00000 n \n`).join('')}trailer << /Size 6 /Root 1 0 R >>\nstartxref\n${file.length}\n%%EOF\n`, 'latin1');
 }
 
 /** The release version is shrunk, which can remove code only it needs. It can't be driven, so look at its screen. */
@@ -121,6 +136,17 @@ async function openRelease(apk) {
     return adb('shell', 'cat', '/sdcard/ui.xml').includes('Sign in to Kosh');
   }, 60);
   // Android names the app that crashed on the line after. Its own tools, like the one above, sometimes crash too.
+  // Reading pictures uses code that shrinking once removed, and only this version is shrunk.
+  await shareFile('receipt.png', readFileSync('receipt.png'), 'Pictures', 'images/media', 'image/png');
+  try {
+    await until('the release version reads a picture', () => {
+      adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+      return adb('shell', 'cat', '/sdcard/ui.xml').includes('Your shared payment is waiting');
+    }, 60);
+  } catch (err) {
+    console.log(adb('logcat', '-d', '-s', 'Kosh:*').slice(0, 6000));
+    throw err;
+  }
   // The emulator sometimes drops its connection for a moment here, so this asks again. The log stays on the phone.
   const log = await until('the log', () => adb('logcat', '-d'), 60);
   await until('the release version is still running', () => adb('shell', 'pidof', APP).trim());
@@ -159,6 +185,14 @@ async function run() {
   await spend('100');
   await shows('₹900');
   step('saved an account and a payment');
+
+  await press('Activity');
+  await press('Insights');
+  await shows('Where it went');
+  await until('the charts are drawn', () => page(`document.querySelectorAll('[aria-label="Choose a month"] button').length === 6 && document.querySelector('main svg path').getAttribute('d').length > 5`));
+  await press('Back');
+  await press('Home');
+  step('insights shows its charts');
 
   await sleep(1500);
   online(false);
@@ -238,6 +272,35 @@ async function run() {
   if ((await typed()).replace(',', '').replace(/\.00$/, '') !== '1140' || !wallet.includes('SHARMA STORE') || !wallet.includes('2026-12-30')) throw new Error(`The wallet picture was read wrong: ${wallet} (${await typed()})`);
   await press("Don't save this one");
   step('a receipt like Samsung Wallet is read on the phone');
+
+  const opened = async (what, shop) => {
+    await shows('Check and save');
+    await until(`${what} is read`, () => page(`[...document.querySelectorAll('main input')].some((i) => i.value === ${JSON.stringify(shop)})`));
+    await press("Don't save this one");
+    step(`${what} is read on the phone`);
+  };
+  await sharePicture('clear', 'transparent', '#eee', [['Receipt', 54, 170], ['CLEAR STORE', 48, 380], ['test.shop@okaxis', 34, 390], ['30 DEC 2026, 18:42:20', 34, 370], ['₹1,140.00', 110, 300], ['Sent', 46, 490], ['Transaction ID:', 44, 70, '715210000002']]);
+  await opened('light text on no background', 'CLEAR STORE');
+  await shareFile('bill.pdf', pdf(['Payment successful', 'Paid to', 'PAPER STORE', 'Rs. 1,140.00', '30 Dec 2026, 06:42 pm', 'UPI Ref No: 715210000003']), 'Download', 'file', 'application/pdf');
+  await opened('a PDF receipt', 'PAPER STORE');
+
+  await sharePicture('blank', '#fff', '#fff', [['nothing', 40, 90]]);
+  await shows('What arrived: a picture of 1080 by 1700');
+  await press('Back');
+  await until('the page closes', () => page(`location.pathname !== '/unread'`));
+  step('a picture with no writing says so');
+
+  await press('Home');
+  await press('Add a payment');
+  await press('Read a screenshot');
+  const spot = await until("the phone's own picker shows the receipt", () => {
+    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+    return /text="clear\.png"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(adb('shell', 'cat', '/sdcard/ui.xml'));
+  }, 60);
+  const [left, top, right, bottom] = spot.slice(1).map(Number);
+  await sleep(1000); // it's still sliding in
+  adb('shell', 'input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
+  await opened('a receipt picked inside Kosh', 'CLEAR STORE');
 
   // The family's book is a second encrypted copy. Both must open again without internet.
   await press('Home');

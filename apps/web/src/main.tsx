@@ -16,6 +16,7 @@ import * as family from './pages/family';
 import * as forms from './pages/forms';
 import { BudgetPage, BudgetsPage, SafePage } from './pages/plan';
 import { RepeatPage, RepeatsPage } from './pages/repeats';
+import { CategoryInsightPage, InsightsPage } from './pages/insights';
 import { UnreadPage } from './pages/unread';
 import { Settings } from './pages/settings';
 import { AccountPage } from './pages/account';
@@ -59,6 +60,7 @@ function SignedOutOnly() {
   return useMe().data ? <Navigate to="/" replace /> : <SignIn />;
 }
 
+const withMonth = ({ month }: Record<string, unknown>): { month?: string } => (typeof month === 'string' && /^20\d\d-(0[1-9]|1[0-2])$/.test(month) ? { month } : {});
 const root = createRootRoute({ component: Outlet, notFoundComponent: () => <Navigate to="/" replace /> });
 const inside = createRoute({ getParentRoute: () => root, id: 'inside', component: SignedInOnly });
 const books = createRoute({ getParentRoute: () => inside, id: 'books', component: forms.WithBooks });
@@ -97,6 +99,8 @@ const router = createRouter({
         createRoute({ getParentRoute: () => books, path: '/settings/categories/new', component: forms.NewCategoryPage }),
         createRoute({ getParentRoute: () => books, path: '/settings/categories/$id', component: forms.EditCategoryPage }),
         createRoute({ getParentRoute: () => books, path: '/safe', component: SafePage }),
+        createRoute({ getParentRoute: () => books, path: '/insights', component: InsightsPage, validateSearch: withMonth }),
+        createRoute({ getParentRoute: () => books, path: '/insights/$id', component: CategoryInsightPage, validateSearch: withMonth }),
         createRoute({ getParentRoute: () => books, path: '/budgets', component: BudgetsPage }),
         createRoute({ getParentRoute: () => books, path: '/budgets/$id', component: BudgetPage }),
         createRoute({ getParentRoute: () => books, path: '/repeats', component: RepeatsPage }),

@@ -6,11 +6,11 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { Link, Navigate } from '@tanstack/react-router';
 import { useMemo, useState, type FormEvent } from 'react';
-import { api } from '../lib/api';
+import { api, isApp } from '../lib/api';
 import { bookPath, commit, commitBoth, useBooks } from '../lib/books';
 import type { Capture } from '../lib/capture';
 import { fromGroup, toLines, type Form, type FormStart } from '../lib/form';
-import { done, take } from '../lib/inbox';
+import { done, pickPicture, take } from '../lib/inbox';
 import { unshare, useShare } from '../lib/share';
 import { draft, toast, type Draft } from '../lib/ui-state';
 import { dayName, describe, sorted, today } from '../lib/words';
@@ -344,6 +344,11 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
           </button>
         )}
 
+        {isApp && !id && !capture && !repeat && (
+          <Button look="quiet" className="w-full" onClick={() => void pickPicture().catch((err: Error) => toast.set({ text: err.message }))}>
+            Read a screenshot
+          </Button>
+        )}
         {!id && !capture && !repeat && (
           <Link to="/paste" replace className="flex min-h-12 items-center font-semibold underline underline-offset-4">
             Paste payment text
