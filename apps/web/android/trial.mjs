@@ -160,6 +160,14 @@ async function run() {
   await shows('₹900');
   step('saved an account and a payment');
 
+  await press('Activity');
+  await press('Insights');
+  await shows('Where it went');
+  await until('the charts are drawn', () => page(`document.querySelectorAll('[aria-label="Choose a month"] button').length === 6 && document.querySelector('main svg path').getAttribute('d').length > 5`));
+  await press('Back');
+  await press('Home');
+  step('insights shows its charts');
+
   await sleep(1500);
   online(false);
   await spend('50');

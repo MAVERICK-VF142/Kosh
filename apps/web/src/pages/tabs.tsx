@@ -54,7 +54,10 @@ function Categories({ books, month }: { books: Books; month: string }) {
           </li>
         ))}
       </ul>
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <ButtonLink look="quiet" className="mt-5 w-full" to="/insights" search={{ month }}>
+        Insights
+      </ButtonLink>
+      <div className="mt-3 grid grid-cols-2 gap-3">
         <ButtonLink look="quiet" to="/budgets">
           Budgets
         </ButtonLink>
