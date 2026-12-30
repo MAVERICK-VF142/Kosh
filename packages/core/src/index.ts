@@ -6,3 +6,4 @@ export * from './ids';
 export * from './records';
 export * from './books';
 export * from './sync';
+export * from './replica';
