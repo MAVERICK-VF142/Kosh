@@ -12,3 +12,4 @@ export * from './export';
 export * from './read-payment';
 export * from './statement';
 export * from './card';
+export * from './repeat';

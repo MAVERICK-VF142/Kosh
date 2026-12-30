@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { useOpen } from '../lib/books';
 import { arrived, inbox } from '../lib/inbox';
 import { queries, useSignedIn } from '../lib/session';
+import { ComingUp } from './repeats';
 import { hidden, setHidden } from '../lib/ui-state';
 import { dayName, monthName, sorted, today } from '../lib/words';
 
@@ -177,6 +178,7 @@ export function Home() {
             </ul>
           )}
           <Wallet books={books} now={now} />
+          <ComingUp books={books} />
           {recent.length > 0 && (
             <section>
               <div className="mb-3 flex items-center justify-between">

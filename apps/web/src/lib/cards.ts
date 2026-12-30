@@ -6,6 +6,8 @@ export interface CardSecret {
   number: string;
   holder: string;
   expiry: string;
+  /** Missing or empty when the person left it out. */
+  cvv?: string;
 }
 
 // The server keeps the locked cards, so someone who took them could guess passwords at their own

@@ -1,6 +1,6 @@
 import { accountProblem, accountUsed, categoryUsed, groupProblem, type Books } from './books';
 import { newId } from './ids';
-import { bodies, type Account, type Bodies, type Category, type Checkpoint, type Group, type Kind, type SavedCard } from './records';
+import { bodies, type Account, type Bodies, type Category, type Checkpoint, type Group, type Kind, type Repeat, type SavedCard } from './records';
 import type { Op, StoredRecord, SyncReply } from './sync';
 
 /** A change the server didn't take. It waits here until the person decides; nothing is thrown away. */
@@ -28,7 +28,7 @@ export type Send = (body: { epoch: string | null; after: number; ops: Op[] }) =>
 export type Change = { [K in Kind]: { kind: K; id: string; body: Bodies[K] | null } }[Kind];
 
 const BATCH = 100;
-const order: Record<Kind, number> = { account: 0, category: 1, group: 2, checkpoint: 3, savedCard: 4 };
+const order: Record<Kind, number> = { account: 0, category: 1, group: 2, checkpoint: 3, savedCard: 4, repeat: 5 };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -39,7 +39,7 @@ export class Replica {
   /** What the server last told us. */
   private known = new Map<string, StoredRecord>();
   private state: SavedState = { epoch: null, after: 0, outbox: [], clashes: [] };
-  private maps = { account: new Map<string, Account>(), category: new Map<string, Category>(), group: new Map<string, Group>(), checkpoint: new Map<string, Checkpoint>(), savedCard: new Map<string, SavedCard>() };
+  private maps = { account: new Map<string, Account>(), category: new Map<string, Category>(), group: new Map<string, Group>(), checkpoint: new Map<string, Checkpoint>(), savedCard: new Map<string, SavedCard>(), repeat: new Map<string, Repeat>() };
   private view!: Books;
   private running: Promise<void> | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -220,9 +220,10 @@ export class Replica {
     return parsed.data;
   }
 
-  private live = (): Books => ({ accounts: this.maps.account, categories: this.maps.category, groups: this.maps.group, checkpoints: this.maps.checkpoint, savedCards: this.maps.savedCard });
+  private live = (): Books => ({ accounts: this.maps.account, categories: this.maps.category, groups: this.maps.group, checkpoints: this.maps.checkpoint, savedCards: this.maps.savedCard, repeats: this.maps.repeat });
   private show(kind: Kind, id: string, body: Bodies[Kind] | null) {
-    const map = this.maps[kind] as Map<string, Bodies[Kind]>;
+    const map = this.maps[kind] as Map<string, Bodies[Kind]> | undefined;
+    if (!map) return; // from a newer Kosh than this one: kept, not shown
     if (body === null) map.delete(id);
     else map.set(id, body);
   }

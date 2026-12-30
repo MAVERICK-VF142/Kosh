@@ -70,6 +70,18 @@ export const groupSchema = z.strictObject({
 /** "The bank said this much at the END of that day." Everything up to it is settled. */
 export const checkpointSchema = z.strictObject({ account: id, on: day, bankPaise: signed });
 
+/** A payment that comes again. It never saves itself: the person confirms each one. */
+export const repeatSchema = z.strictObject({
+  every: z.enum(['week', 'month', 'year']),
+  /** The day of the month it belongs on, so the 31st comes back after a short month. */
+  day: dayOfMonth,
+  nextOn: day,
+  payee: z.string().trim().max(120),
+  note: z.string().trim().max(500),
+  /** What it was last time. */
+  lines: z.array(lineSchema).min(1).max(30),
+});
+
 export const cardNetworks = ['visa', 'mastercard', 'rupay', 'amex', 'diners', 'other'] as const;
 export type CardNetwork = (typeof cardNetworks)[number];
 /**
@@ -86,13 +98,14 @@ export const savedCardSchema = z.strictObject({
   locked: z.string().regex(/^[\w-]{40,800}$/),
 });
 
-export const bodies = { account: accountSchema, category: categorySchema, group: groupSchema, checkpoint: checkpointSchema, savedCard: savedCardSchema };
+export const bodies = { account: accountSchema, category: categorySchema, group: groupSchema, checkpoint: checkpointSchema, savedCard: savedCardSchema, repeat: repeatSchema };
 export type Kind = keyof typeof bodies;
 export type Account = z.infer<typeof accountSchema>;
 export type Category = z.infer<typeof categorySchema>;
 export type Line = z.infer<typeof lineSchema>;
 export type Group = z.infer<typeof groupSchema>;
 export type Checkpoint = z.infer<typeof checkpointSchema>;
+export type Repeat = z.infer<typeof repeatSchema>;
 export type SavedCard = z.infer<typeof savedCardSchema>;
 export interface Bodies {
   account: Account;
@@ -100,6 +113,7 @@ export interface Bodies {
   group: Group;
   checkpoint: Checkpoint;
   savedCard: SavedCard;
+  repeat: Repeat;
 }
 
 /** The same on every device from the start, so two phones never each create "Food". */

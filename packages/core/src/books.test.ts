@@ -20,6 +20,7 @@ const start = (): Books & { groups: Map<string, Group> } => ({
   groups: new Map(),
   checkpoints: new Map(),
   savedCards: new Map(),
+  repeats: new Map(),
 });
 type L = [from: string | null, to: string | null, rupees: number, category?: string | null];
 const line = ([from, to, rupees, category]: L): Line => ({ from, to, paise: rupees * 100, category: category ?? null, adjustment: !(from && to) && !category });
