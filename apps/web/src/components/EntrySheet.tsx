@@ -7,7 +7,9 @@ import { Plus, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { commit, useBooks } from '../lib/books';
+import type { Capture } from '../lib/capture';
 import { fromGroup, toLines, type Form, type FormStart } from '../lib/form';
+import { done, take } from '../lib/inbox';
 import { entrySheet, toast } from '../lib/ui-state';
 import { dayName, describe, sorted, today } from '../lib/words';
 import { AccountSelect, AmountField, Choices, Select } from './controls';
@@ -18,7 +20,45 @@ export function EntrySheet() {
   const open = entrySheet.use();
   if (!open) return null;
   const close = () => entrySheet.set(null);
-  return 'id' in open ? <Existing key={open.id} id={open.id} onClose={close} /> : <Editor key="new" start={open.start} onClose={close} />;
+  if ('paste' in open) return <Paste onClose={close} />;
+  if ('id' in open) return <Existing key={open.id} id={open.id} onClose={close} />;
+  return <New key={open.capture?.id ?? 'new'} {...open} onClose={close} />;
+}
+
+/** A second half of a transfer becomes an edit of the first half. */
+function New({ start, capture, join, onClose }: { start: FormStart; capture?: Capture; join?: string; onClose: () => void }) {
+  const books = useBooks();
+  const [before] = useState(() => (join ? books.groups.get(join) : undefined));
+  return <Editor start={start} capture={capture} id={before && join} before={before} onClose={onClose} />;
+}
+
+function Paste({ onClose }: { onClose: () => void }) {
+  const [say, setSay] = useState<string | null>(null);
+  return (
+    <Sheet title="Paste payment text" onClose={onClose}>
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const problem = take(String(new FormData(e.currentTarget).get('text')));
+          setSay(problem);
+          if (!problem) onClose();
+        }}
+      >
+        <div>
+          <label htmlFor="paste-text" className="mb-1.5 block font-semibold">
+            Message from your bank or payment app
+          </label>
+          <textarea id="paste-text" name="text" rows={6} maxLength={5000} required autoComplete="off" className="w-full rounded-control border border-edge bg-ground p-4 text-ink" />
+          <p className="mt-1.5 text-sm text-muted">It's read on this device. You check it before it's saved.</p>
+        </div>
+        <Problem error={say ? new Error(say) : null} />
+        <Button type="submit" className="w-full">
+          Read it
+        </Button>
+      </form>
+    </Sheet>
+  );
 }
 
 const text = (paise: number) => (paise ? String(paise / 100) : '');
@@ -67,13 +107,14 @@ function CategoryPick({ kind, value, onChange, label }: { kind: Category['kind']
   );
 }
 
-function Editor({ start, id, before, onClose }: { start: FormStart; id?: string; before?: Group; onClose: () => void }) {
+function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?: string; before?: Group; capture?: Capture; onClose: () => void }) {
+  const seen = capture?.payment;
   const books = useBooks();
   const [form, setForm] = useState<Form>(() => ({ ...usual(books), ...start }));
   const [amount, setAmount] = useState(text(form.paise));
   const [charge, setCharge] = useState(text(form.charge.paise));
   const [shares, setShares] = useState(() => form.shares.map((s) => ({ person: s.person, amount: text(s.paise) })));
-  const [more, setMore] = useState(Boolean(id && (form.payee || form.note || form.pending)));
+  const [more, setMore] = useState(Boolean((id || capture) && (form.payee || form.note || form.pending)));
   const [sure, setSure] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const set = (change: Partial<Form>) => {
@@ -99,17 +140,19 @@ function Editor({ start, id, before, onClose }: { start: FormStart; id?: string;
       };
       const group: Group = {
         on: full.on,
-        at: before?.on === full.on ? before.at : full.on === today() ? Date.now() : null,
+        at: before?.on === full.on ? before.at : seen?.on === full.on && seen.at ? seen.at : full.on === today() ? Date.now() : null,
         payee: full.payee.trim(),
         note: full.note.trim(),
         status: full.pending ? 'pending' : 'posted',
-        refs: before?.refs ?? [],
+        refs: [...new Set([...(before?.refs ?? []), ...(seen?.refs ?? [])])].slice(0, 6),
         refundOf: before?.refundOf ?? null,
         lines: toLines(full),
       };
       const settled = disturbs(books, before ?? null, group)[0]?.[1];
       const twin = before ? null : findTwin(books, group);
-      const warning = settled
+      const warning = seen && !seen.amountSure && full.paise === seen.paise
+        ? `Kosh isn't sure it read the amount right. Is it ${formatPaise(full.paise)}?`
+        : settled
         ? `${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}. This changes that.`
         : twin
           ? `This looks like one you already have: ${describe(books.groups.get(twin.id)!, books).title}, ${dayName(books.groups.get(twin.id)!.on)}.`
@@ -121,7 +164,12 @@ function Editor({ start, id, before, onClose }: { start: FormStart; id?: string;
       const key = id ?? newId();
       const account = full.type === 'in' || full.type === 'out' ? full.account : full.to;
       const was = balances(books).get(account) ?? 0;
-      await commit({ kind: 'group', id: key, body: group });
+      // The next payment from this account is then recognised by itself.
+      const own = group.lines.length && seen ? (seen.direction === 'out' ? full.account : full.type === 'in' ? full.account : full.to) : '';
+      const a = books.accounts.get(own);
+      const learn = a && ['bank', 'card', 'wallet'].includes(a.kind) && !a.digits && seen?.digits ? [{ kind: 'account' as const, id: own, body: { ...a, digits: seen.digits } }] : [];
+      await commit({ kind: 'group', id: key, body: group }, ...learn);
+      if (capture) done(capture.id);
       const now = was + (group.status === 'posted' ? change(group, account) : 0) - (before?.status === 'posted' ? change(before, account) : 0);
       toast.set({
         text: `Saved. ${books.accounts.get(account)?.name}: ${formatPaise(now)}`,
@@ -140,7 +188,7 @@ function Editor({ start, id, before, onClose }: { start: FormStart; id?: string;
     );
 
   return (
-    <Sheet title={id ? 'Edit' : 'Add'} onClose={onClose} leaving={leaving}>
+    <Sheet title={capture ? (id ? 'Both halves of a transfer' : 'Check and save') : id ? 'Edit' : 'Add'} onClose={onClose} leaving={leaving}>
       <form
         className="space-y-5"
         onSubmit={(e: FormEvent) => {
@@ -148,7 +196,7 @@ function Editor({ start, id, before, onClose }: { start: FormStart; id?: string;
           save.mutate(sure);
         }}
       >
-        <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id} required />
+        <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id && !capture} required />
         <Choices
           label="What happened"
           value={form.type}
@@ -222,6 +270,17 @@ function Editor({ start, id, before, onClose }: { start: FormStart; id?: string;
         ) : (
           <button type="button" className="min-h-12 text-left font-semibold underline underline-offset-4" onClick={() => setMore(true)}>
             {dayName(form.on)}, {form.type === 'move' ? 'add a fee' : 'add a name'} or note
+          </button>
+        )}
+
+        {!id && !capture && (
+          <button type="button" className="block min-h-12 font-semibold underline underline-offset-4" onClick={() => entrySheet.set({ paste: true })}>
+            Paste payment text
+          </button>
+        )}
+        {capture && (
+          <button type="button" className="block min-h-12 font-semibold underline underline-offset-4" onClick={() => (done(capture.id), onClose())}>
+            Don't save this one
           </button>
         )}
 

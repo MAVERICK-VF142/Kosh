@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AccountSheet } from '../components/AccountSheet';
 import { EntryList } from '../components/EntryList';
+import { ImportSheet } from '../components/ImportSheet';
 import { MatchSheet } from '../components/MatchSheet';
 import { Money } from '../components/Money';
 import { Note } from '../components/Note';
@@ -16,7 +17,7 @@ const PAGE = 60;
 export function AccountPage() {
   const { id } = useParams({ from: '/inside/accounts/$id' });
   const { books, ready, problem } = useOpen();
-  const [sheet, setSheet] = useState<'edit' | 'match' | null>(null);
+  const [sheet, setSheet] = useState<'edit' | 'match' | 'import' | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const entries = useMemo(() => sorted(books).filter(([, g]) => g.lines.some((l) => l.from === id || l.to === id)), [books, id]);
   const account = books.accounts.get(id);
@@ -102,6 +103,11 @@ export function AccountPage() {
             {account.kind === 'cash' ? 'Count cash' : 'Match balance'}
           </Button>
         )}
+        {['bank', 'card', 'wallet'].includes(account.kind) && (
+          <Button look="quiet" onClick={() => setSheet('import')}>
+            Add a statement
+          </Button>
+        )}
         <Button look="quiet" onClick={() => setSheet('edit')}>
           Edit
         </Button>
@@ -113,6 +119,7 @@ export function AccountPage() {
         </Button>
       )}
       {sheet === 'edit' && <AccountSheet id={id} onClose={() => setSheet(null)} />}
+      {sheet === 'import' && <ImportSheet id={id} onClose={() => setSheet(null)} />}
       {sheet === 'match' && <MatchSheet id={id} onClose={() => setSheet(null)} />}
     </Page>
   );

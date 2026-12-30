@@ -6,6 +6,7 @@ import { Shell } from './components/Shell';
 import { Button, Problem } from './components/ui';
 import { restore } from './lib/api';
 import './lib/theme';
+import { listen } from './lib/inbox';
 import { locked, unlock } from './lib/lock';
 import { clearFiles } from './lib/save-file';
 import { queries, SignedInAs, startAs, useMe } from './lib/session';
@@ -80,6 +81,7 @@ declare module '@tanstack/react-router' {
 
 startAs(await restore());
 void clearFiles();
+void listen();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>

@@ -4,7 +4,10 @@ import { useEffect, type CSSProperties } from 'react';
 import { openBooks, startAgain, useOpen } from '../lib/books';
 import { isApp } from '../lib/api';
 import { useSignedIn } from '../lib/session';
-import { entrySheet } from '../lib/ui-state';
+import { planFor } from '../lib/capture';
+import { arrived, done, inbox } from '../lib/inbox';
+import { entrySheet, toast } from '../lib/ui-state';
+import { today } from '../lib/words';
 import { EntrySheet } from './EntrySheet';
 import { Toast } from './Toast';
 import { Button } from './ui';
@@ -26,6 +29,23 @@ function Waiting() {
   );
 }
 
+/** Opens a shared payment as soon as there are books to put it in. */
+function useArrivals() {
+  const { books, ready } = useOpen();
+  const id = arrived.use();
+  useEffect(() => {
+    if (!id || !ready || !books.accounts.size) return;
+    arrived.set(null);
+    const capture = inbox.get().find((c) => c.id === id);
+    if (!capture) return;
+    const plan = planFor(books, capture.payment, today());
+    if (!('already' in plan)) return entrySheet.set({ start: plan.start, capture, ...('join' in plan && { join: plan.join }) });
+    done(id);
+    entrySheet.set({ id: plan.already });
+    toast.set({ text: 'Already saved' });
+  }, [id, ready, books]);
+}
+
 function Stuck() {
   return (
     <section className="space-y-4">
@@ -40,6 +60,7 @@ function Stuck() {
 
 export function Shell() {
   const { stuck } = useOpen();
+  useArrivals();
   const me = useSignedIn().id;
   useEffect(() => openBooks(me), [me]);
   const path = useLocation({ select: (l) => l.pathname });

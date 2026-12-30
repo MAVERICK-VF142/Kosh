@@ -11,6 +11,7 @@ import { Blank, Note } from '../components/Note';
 import { Button, Page, Problem } from '../components/ui';
 import { api } from '../lib/api';
 import { useOpen } from '../lib/books';
+import { arrived, inbox } from '../lib/inbox';
 import { queries, useSignedIn } from '../lib/session';
 import { hidden, setHidden } from '../lib/ui-state';
 import { dayName, monthName, sorted, today } from '../lib/words';
@@ -69,6 +70,27 @@ function Clashes() {
   );
 }
 
+/** Shared payments that were closed without saving. */
+function Inbox() {
+  const waiting = inbox.use();
+  if (!waiting.length) return null;
+  return (
+    <section className="mb-6 rounded-sheet border border-action p-5">
+      <h2>{waiting.length === 1 ? 'One shared payment to check' : `${waiting.length} shared payments to check`}</h2>
+      <ul className="mt-2 divide-y divide-line">
+        {waiting.map(({ id, payment }) => (
+          <li key={id}>
+            <button type="button" className="flex min-h-14 w-full items-center justify-between gap-4 text-left font-semibold" onClick={() => arrived.set(id)}>
+              <span className="truncate">{payment.payee || (payment.direction === 'out' ? 'Paid' : 'Received')}</span>
+              <Money paise={payment.paise} className="shrink-0" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Accounts as notes in a wallet: each shows its top edge, the last one shows whole. */
 function Wallet({ books, now }: { books: Books; now: Map<string, number> }) {
   const list = [...books.accounts].filter(([, a]) => !a.archived && ['bank', 'card', 'cash', 'wallet'].includes(a.kind));
@@ -118,6 +140,7 @@ export function Home() {
     <Page title={monthName(month)} action={<><HideButton /><Avatar me={me} /></>}>
       {me.adminResetAt && <ResetNotice at={me.adminResetAt} />}
       <Clashes />
+      {books.accounts.size > 0 && <Inbox />}
       {!ready ? (
         <p role="status" className="text-muted">{problem ?? 'Opening your books'}</p>
       ) : !books.accounts.size ? (

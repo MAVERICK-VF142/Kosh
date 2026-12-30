@@ -1,5 +1,6 @@
 import { emptyBooks, memoryDisk, Replica, type Books, type Change, type Clash, type SyncReply } from '@kosh/core';
 import { api, ApiFailure, isApp } from './api';
+import { emptyInbox } from './inbox';
 import { signedOut } from './session';
 import { store } from './store';
 
@@ -104,6 +105,7 @@ const wipe = async () => {
 export async function closeForGood() {
   replica = null;
   await wipe();
+  await emptyInbox();
   await signedOut();
 }
 /** Only when the phone's copy can't be read: removes it, so it can be downloaded again. */

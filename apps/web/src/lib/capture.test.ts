@@ -1,0 +1,36 @@
+import { accountSchema, emptyBooks, groupSchema, newId, type AccountKind, type Books, type Group, type ReadPayment } from '@kosh/core';
+import { expect, it } from 'vitest';
+import { planFor, takeText } from './capture';
+
+const [hdfc, sbi, aman] = [newId(), newId(), newId()];
+const account = (name: string, kind: AccountKind, digits: string | null = null) =>
+  accountSchema.parse({ name, kind, digits, note: 500, openingPaise: 0, openingOn: '2026-01-01', limitPaise: null, statementDay: null, dueDay: null, archived: false });
+const books = (groups: [string, Group][] = []): Books => ({
+  ...emptyBooks(),
+  accounts: new Map([[hdfc, account('HDFC', 'bank', '4821')], [sbi, account('SBI', 'bank', '9012')], [aman, account('Aman Verma', 'person')]]),
+  groups: new Map(groups),
+});
+const p = (more: Partial<ReadPayment> = {}): ReadPayment => ({
+  direction: 'out', paise: 50000, amountSure: true, payee: 'Shop', upiId: null, on: '2026-12-30', at: null, refs: ['636412345678'], digits: '4821', pending: false, ...more,
+});
+const spent = groupSchema.parse({ on: '2026-12-30', at: null, payee: 'Shop', note: '', status: 'posted', refs: ['636412345678'], refundOf: null, lines: [{ from: hdfc, to: null, paise: 50000, category: 'rent', adjustment: false }] });
+
+it('picks the account by its digits, or leaves it to the person', () => {
+  expect(planFor(books(), p(), '2026-12-31')).toMatchObject({ start: { type: 'out', account: hdfc, paise: 50000, on: '2026-12-30' } });
+  expect(planFor(books(), p({ digits: '7777' }), '2026-12-31')).toMatchObject({ start: { account: '' } });
+  expect(planFor(books(), p({ digits: null, on: null }), '2026-12-31')).toMatchObject({ start: { account: '', on: '2026-12-31' } });
+});
+it('remembers the category, and knows people', () => {
+  expect(planFor(books([['g', spent]]), p({ refs: [], payee: 'SHOP' }), '2026-12-31')).toMatchObject({ start: { category: 'rent' } });
+  expect(planFor(books(), p({ payee: 'AMAN VERMA' }), '2026-12-31')).toMatchObject({ start: { type: 'move', account: hdfc, to: aman } });
+  expect(planFor(books(), p({ payee: 'Aman Verma', direction: 'in' }), '2026-12-31')).toMatchObject({ start: { type: 'move', account: aman, to: hdfc } });
+});
+it('shared twice is saved once; the other half of a transfer joins the first', () => {
+  const b = books([['g', spent]]);
+  expect(planFor(b, p(), '2026-12-31')).toEqual({ already: 'g' });
+  expect(planFor(b, p({ direction: 'in', digits: '9012' }), '2026-12-31')).toMatchObject({ join: 'g', start: { type: 'move', account: hdfc, to: sbi } });
+  expect(planFor(b, p({ direction: 'in' }), '2026-12-31')).toEqual({ already: 'g' });
+});
+it('keeps no code, request or failed payment', () => {
+  for (const t of ['482913 is your OTP for Rs 500', 'Aman has requested ₹500', 'Payment failed\n₹500\nPaid to\nAman', 'hello']) expect(takeText(t)).toHaveProperty('say');
+});
