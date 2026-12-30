@@ -33,12 +33,23 @@ export type Plan =
 const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const mine = ['bank', 'card', 'cash', 'wallet'];
 
+/** "State Bank of India" is an account someone called "SBI" or "State Bank savings". */
+export function isBank(account: string, bank: string): boolean {
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/gu).filter(Boolean);
+  const [name, all] = [words(account), words(bank).filter((w) => !['ltd', 'limited'].includes(w))];
+  const own = all.filter((w) => !['bank', 'of', 'the', 'india'].includes(w));
+  const short = [all, all.filter((w) => w !== 'of')].map((ws) => ws.map((w) => w[0]).join('')).filter((s) => s.length > 2);
+  return short.some((s) => name.includes(s)) || (own.length > 0 && own.every((w) => name.includes(w)));
+}
+
 export function planFor(books: Books, p: ReadPayment, today: string): Plan {
   const own = [...books.accounts].filter(([, a]) => mine.includes(a.kind) && !a.archived);
-  const byDigits = p.digits ? own.filter(([, a]) => a.digits && (a.digits.endsWith(p.digits!) || p.digits!.endsWith(a.digits))) : [];
+  const withDigits = (d: string | null | undefined) => (d ? own.filter(([, a]) => a.digits && (a.digits.endsWith(d) || d.endsWith(a.digits))) : []);
+  const byDigits = withDigits(p.digits);
   const payable = own.filter(([, a]) => a.kind !== 'cash');
   // Never a guess between several: the wrong account is worse than one more tap.
-  const only = payable.length === 1 && !(p.digits && payable[0]![1].digits) ? payable[0]![0] : '';
+  const fits = payable.filter(([, a]) => (!p.bank || isBank(a.name, p.bank)) && !(p.digits && a.digits));
+  const only = fits.length === 1 && (p.bank || payable.length === 1) ? fits[0]![0] : '';
   const account = byDigits.length === 1 ? byDigits[0]![0] : only;
 
   const on = p.on ?? today;
@@ -56,6 +67,10 @@ export function planFor(books: Books, p: ReadPayment, today: string): Plan {
   }
 
   const start: FormStart = { paise: p.paise, account, on, payee: p.payee, pending: p.pending };
+  if (p.toDigits) {
+    const to = withDigits(p.toDigits);
+    return { start: { ...start, type: 'move', payee: '', to: to.length === 1 && to[0]![0] !== account ? to[0]![0] : '' } };
+  }
   const name = key(p.payee);
   const person = name && [...books.accounts].find(([, a]) => a.kind === 'person' && key(a.name) === name)?.[0];
   if (person) return { start: { ...start, type: 'move', payee: '', ...(p.direction === 'out' ? { to: person } : { account: person, to: account }) } };
