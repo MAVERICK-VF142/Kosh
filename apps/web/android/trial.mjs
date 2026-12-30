@@ -2,6 +2,7 @@
 // Run by .github/workflows/android.yml with a Kosh server on port 4100.  node trial.mjs <app.apk>
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
 
 const APP = 'app.kosh.money';
 const EMAIL = 'me@example.com';
@@ -60,7 +61,25 @@ async function spend(amount) {
   await press('Save');
   await until('the sheet closes', () => page(`!document.querySelector('dialog[open]')`));
 }
-const online = (yes) => (yes ? adb('reverse', 'tcp:4100', 'tcp:4100') : adb('reverse', '--remove', 'tcp:4100'));
+// The phone reaches the server through this relay, so "no internet" can also cut open connections.
+let up = true;
+const lines = new Set();
+const relay = createServer((phone) => {
+  if (!up) return phone.destroy();
+  const server = connect(4100, '127.0.0.1');
+  for (const [a, b] of [[phone, server], [server, phone]]) {
+    lines.add(a);
+    a.pipe(b);
+    a.on('error', () => b.destroy());
+    a.on('close', () => (lines.delete(a), b.destroy()));
+  }
+});
+await new Promise((ready) => relay.listen(4101, '127.0.0.1', ready));
+function online(yes) {
+  up = yes;
+  if (yes) adb('reverse', 'tcp:4100', 'tcp:4101');
+  else for (const line of lines) line.destroy();
+}
 const files = () => inApp('ls databases 2>/dev/null || true').split(/\s+/).filter((f) => f.startsWith('kosh_'));
 
 async function run() {
