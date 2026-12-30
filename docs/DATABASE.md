@@ -1,0 +1,80 @@
+# Database
+
+SQLite in WAL mode, foreign keys on.
+
+## Rules
+
+1. **Money is whole paise.** ₹249.50 is stored as `24950`. No decimals anywhere.
+2. **Amounts are always positive.** Direction comes from the `from` and `to` accounts.
+3. **Balances are calculated, never stored:** opening balance + everything in − everything out.
+4. Times are stored in UTC. Days and months follow Indian time (IST).
+5. IDs are UUIDv7, created by the device making the entry.
+6. Entries are soft-deleted, so undo and sync work.
+
+## One shape for every movement
+
+An entry moves an amount **from** somewhere **to** somewhere. A blank side means the outside world.
+
+| What happened | From | To | Category |
+| --- | --- | --- | --- |
+| Bought groceries | HDFC | | Groceries |
+| Salary | | HDFC | Salary (income) |
+| Refund to card | | Card | Shopping (expense) |
+| ATM withdrawal | HDFC | Cash | |
+| Paid card bill | HDFC | Card | |
+| Lent to Aman | HDFC | Aman | |
+| Aman paid back | Aman | HDFC | |
+| Riya paid for my lunch | Riya | | Food |
+| Wrote off Aman's loan | Aman | | Written off |
+
+What this gives us:
+
+- **Card bills are never counted twice.** The purchase was the expense; the bill is a transfer.
+- **Refunds reduce spending.** Money in with an expense category lowers that category and isn't income.
+- **Lending isn't spending.** It becomes an expense only if written off.
+- A person's balance above zero means they owe you. Below zero, you owe them.
+- A card's balance is below zero while you owe the bank.
+
+**Splitting a bill.** ₹1,200 dinner on a card, shared by three, is one group of three entries: ₹400 Card → outside (Food), ₹400 Card → Aman, ₹400 Card → Riya. The card shows ₹1,200, your food spending shows ₹400.
+
+## Tables
+
+**`accounts`**: `id`, `kind` (`bank` `card` `cash` `wallet` `person`), `name`, `institution`, `last4`, `note_colour`, `opening_paise`, `opening_on`, `archived_at`. Cards also have `limit_paise`, `statement_day`, `due_day`.
+
+**`account_hints`**: `account_id`, `kind` (`last4` `upi_id` `name`), `value`. Used to match a receipt to an account or person. Unique on `kind, value`.
+
+**`categories`**: `id`, `name`, `kind` (`expense` `income`), `icon`, `archived_at`.
+
+**`merchants`**: `id`, `name`, `default_category_id`.
+
+**`merchant_aliases`**: `merchant_id`, `value` (cleaned name or UPI ID, unique).
+
+**`entry_groups`**: `id`, `occurred_at`, `merchant_id`, `note`, `source` (`manual` `share` `import`), `version`, `created_at`, `updated_at`, `deleted_at`. One real-world payment.
+
+**`entries`**: `id`, `group_id`, `from_account_id`, `to_account_id`, `amount_paise`, `category_id`.
+
+**`payment_refs`**: `kind` (`upi_ref` `app_txn_id`), `value`, `group_id`. Unique on `kind, value`; this is what blocks duplicates.
+
+**`dues`**: `id`, `person_account_id`, `amount_paise`, `due_on`, `note`, `settled_at`.
+
+**`users`** and **`devices`**: password hash; per device a name, token hash, `last_seen_at`, `revoked_at`.
+
+Captures waiting for a check live on the phone only, so unconfirmed receipt text never reaches the server.
+
+### Enforced by the database
+
+- `amount_paise > 0`
+- At least one of `from` and `to` is set, and they differ
+- With one side blank, a category is required. With both set, a category is not allowed
+
+## Card statement
+
+- A statement covers the day after the last statement day up to and including this one. A statement day of 31 means the last day in shorter months.
+- **Due now** = what was owed at the close of the last statement, minus payments and refunds since. Never below zero.
+- **Unbilled** = purchases since then.
+
+This is an estimate from your entries. Interest, fees and tax appear only once you enter them; the bank's statement is always right.
+
+## Migrations
+
+Migrations only add. Removing a column waits until no installed app or rollback release uses it.

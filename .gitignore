@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-app/
+coverage/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.jks
+*.keystore
+google-services.json
+# Real receipts: personal data
+samples/
