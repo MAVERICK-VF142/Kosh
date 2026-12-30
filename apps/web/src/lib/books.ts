@@ -52,6 +52,10 @@ export async function syncNow() {
 export function openBooks(userId: string): () => void {
   let closed = false;
   owner = userId;
+  // Shared payments wait for the person who shared them, not for whoever signs in next.
+  const before = localStorage.getItem('inboxOf');
+  if (before && before !== userId) void emptyInbox();
+  localStorage.setItem('inboxOf', userId);
   let leave = () => {};
   // A browser may be a shared computer, so nothing stays behind there.
   const disk = isApp ? import('./phone').then((p) => p.openDisk(userId)) : Promise.resolve(memoryDisk());

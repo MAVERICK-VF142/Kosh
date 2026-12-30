@@ -150,13 +150,12 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
       };
       const settled = disturbs(books, before ?? null, group)[0]?.[1];
       const twin = before ? null : findTwin(books, group);
-      const warning = seen && !seen.amountSure && full.paise === seen.paise
-        ? `Kosh isn't sure it read the amount right. Is it ${formatPaise(full.paise)}?`
-        : settled
-        ? `${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}. This changes that.`
-        : twin
-          ? `This looks like one you already have: ${describe(books.groups.get(twin.id)!, books).title}, ${dayName(books.groups.get(twin.id)!.on)}.`
-          : null;
+      // All of them at once: agreeing to one must not hide another.
+      const warning = [
+        seen && !seen.amountSure && full.paise === seen.paise && `Kosh isn't sure it read the amount right. Is it ${formatPaise(full.paise)}?`,
+        settled && `${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}. This changes that.`,
+        twin && `This looks like one you already have: ${describe(books.groups.get(twin.id)!, books).title}, ${dayName(books.groups.get(twin.id)!.on)}.`,
+      ].filter(Boolean).join(' ');
       if (warning && warned !== warning) {
         setSure(warning);
         return;
@@ -193,7 +192,7 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
         className="space-y-5"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          save.mutate(sure);
+          if (!leaving && !save.isPending) save.mutate(sure);
         }}
       >
         <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id && !capture} required />
