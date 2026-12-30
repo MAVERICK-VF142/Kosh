@@ -1,7 +1,7 @@
 // Uses the real app on an Android emulator: saves, loses the internet, is killed, comes back, signs out.
 // Run by .github/workflows/android.yml with a Kosh server on port 4100.  node trial.mjs <test.apk> <release.apk>
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 
 const APP = 'app.kosh.money';
@@ -136,6 +136,17 @@ async function openRelease(apk) {
     return adb('shell', 'cat', '/sdcard/ui.xml').includes('Sign in to Kosh');
   }, 60);
   // Android names the app that crashed on the line after. Its own tools, like the one above, sometimes crash too.
+  // Reading pictures uses code that shrinking once removed, and only this version is shrunk.
+  await shareFile('receipt.png', readFileSync('receipt.png'), 'Pictures', 'images/media', 'image/png');
+  try {
+    await until('the release version reads a picture', () => {
+      adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+      return adb('shell', 'cat', '/sdcard/ui.xml').includes('Your shared payment is waiting');
+    }, 60);
+  } catch (err) {
+    console.log(adb('logcat', '-d', '-s', 'Kosh:*').slice(0, 6000));
+    throw err;
+  }
   // The emulator sometimes drops its connection for a moment here, so this asks again. The log stays on the phone.
   const log = await until('the log', () => adb('logcat', '-d'), 60);
   await until('the release version is still running', () => adb('shell', 'pidof', APP).trim());
