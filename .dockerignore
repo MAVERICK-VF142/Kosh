@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/dist-app
+apps/web/android
+.git
+.env*
+samples
+*.db*
