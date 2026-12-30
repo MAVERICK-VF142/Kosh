@@ -1,6 +1,6 @@
 import { accountSchema, emptyBooks, groupSchema, newId, type AccountKind, type Books, type Group, type ReadPayment } from '@kosh/core';
 import { expect, it } from 'vitest';
-import { planFor, takeText } from './capture';
+import { isBank, planFor, takeText } from './capture';
 
 const [hdfc, sbi, aman] = [newId(), newId(), newId()];
 const account = (name: string, kind: AccountKind, digits: string | null = null) =>
@@ -11,7 +11,7 @@ const books = (groups: [string, Group][] = []): Books => ({
   groups: new Map(groups),
 });
 const p = (more: Partial<ReadPayment> = {}): ReadPayment => ({
-  direction: 'out', paise: 50000, amountSure: true, amountOr: null, payee: 'Shop', upiId: null, on: '2026-12-30', at: null, refs: ['636412345678'], digits: '4821', pending: false, ...more,
+  direction: 'out', paise: 50000, amountSure: true, amountOr: null, payee: 'Shop', upiId: null, on: '2026-12-30', at: null, refs: ['636412345678'], digits: '4821', bank: null, toDigits: null, pending: false, ...more,
 });
 const spent = groupSchema.parse({ on: '2026-12-30', at: null, payee: 'Shop', note: '', status: 'posted', refs: ['636412345678'], refundOf: null, lines: [{ from: hdfc, to: null, paise: 50000, category: 'rent', adjustment: false }] });
 
@@ -23,6 +23,17 @@ it('picks the account by its digits, or leaves it to the person', () => {
 it('with one bank account there is nothing to ask, unless the digits are another account\'s', () => {
   const one = (digits: string | null) => ({ ...books(), accounts: new Map([[hdfc, account('HDFC', 'bank', digits)]]) });
   expect([null, '4821', '9999'].map((d) => planFor(one(d), p(), '2026-12-31'))).toMatchObject([{ start: { account: hdfc } }, { start: { account: hdfc } }, { start: { account: '' } }]);
+});
+it('picks the account by the bank a receipt names, or asks', () => {
+  const named = (bank: string) => planFor(books(), p({ digits: null, bank }), '2026-12-31');
+  expect([named('State Bank of India'), named('HDFC Bank'), named('UCO Bank')]).toMatchObject([{ start: { account: sbi } }, { start: { account: hdfc } }, { start: { account: '' } }]);
+  const one = { ...books(), accounts: new Map([[hdfc, account('HDFC', 'bank')]]) };
+  expect(planFor(one, p({ digits: null, bank: 'UCO Bank' }), '2026-12-31')).toMatchObject({ start: { account: '' } });
+  expect([isBank('BoB joint', 'Bank of Baroda'), isBank('Union savings', 'Union Bank of India'), isBank('Indian', 'Indian Overseas Bank'), isBank('Bank', 'Bank of India')]).toEqual([true, true, false, false]);
+});
+it('money moved to your own account is a move', () => {
+  expect(planFor(books(), p({ digits: null, bank: 'HDFC Bank', toDigits: '9012', payee: '' }), '2026-12-31')).toMatchObject({ start: { type: 'move', account: hdfc, to: sbi } });
+  expect(planFor(books(), p({ digits: null, toDigits: '7777', payee: '' }), '2026-12-31')).toMatchObject({ start: { type: 'move', to: '' } });
 });
 it('remembers the category, and knows people', () => {
   expect(planFor(books([['g', spent]]), p({ refs: [], payee: 'SHOP' }), '2026-12-31')).toMatchObject({ start: { category: 'rent' } });

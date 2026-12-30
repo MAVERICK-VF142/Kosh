@@ -29,6 +29,10 @@ export interface ReadPayment {
   refs: string[];
   /** Last digits of your account or card. */
   digits: string | null;
+  /** Your bank, when the receipt names it. */
+  bank: string | null;
+  /** Last digits of your other account, when you moved money to yourself. */
+  toDigits: string | null;
   pending: boolean;
 }
 
@@ -57,6 +61,16 @@ export function readDay(text: string, today: Day): Day | null {
     found(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s,/-]*${name}[\\s,.'/-]*(20\\d\\d|\\d\\d(?!\\d|:))?`, 'i').exec(text), (m) => build(m[3], at(m[2]!), Number(m[1]))) ??
     found(new RegExp(`\\b${name}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(20\\d\\d))?(?!\\d)`, 'i').exec(text), (m) => build(m[3], at(m[1]!), Number(m[2])))
   );
+}
+
+/** A screenshot starts with the phone's own clock and battery. They aren't the payment's time or amount. */
+function withoutStatusBar(text: string): string {
+  const lines = text.split('\n');
+  const clock = lines.slice(0, 3).findIndex((l) => /^\s*\d{1,2}:\d{2}(?!.*\b([ap]\.?m|20\d\d)\b).{0,12}$/i.test(l));
+  if (clock < 0 || lines.length < 5) return text;
+  let end = clock + 1;
+  while (end < lines.length && /^[^\p{L}₹\d]*\d{0,3}[^\p{L}₹\d]*$/u.test(lines[end]!)) end++;
+  return [...lines.slice(0, clock), ...lines.slice(end)].join('\n');
 }
 
 function readTime(text: string): string | null {
@@ -122,7 +136,7 @@ function readAmount(text: string): { paise: number; sure: boolean; or?: number |
   // A number alone on a line: the big amount, whose ₹ may have been read as another character.
   const alone = pick(/^[^\d\n]{0,2}(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?)$/gm);
   if (!alone.length) return null;
-  const [paise] = alone as [number];
+  const [paise] = [...pick(/^[^\d\n]{0,2}(\d[\d,]*\.\d{2})$/gm), ...alone] as [number]; // the big amount often has paise
   const rest = String(paise).slice(1); // in paise, so what's left is still in paise
   return { paise, sure: false, or: rest.startsWith('0') || rest.length < 3 ? null : Number(rest) };
 }
@@ -155,7 +169,7 @@ const tidy = (s: string) =>
 const isName = (s: string) => s.length > 1 && /\p{L}/u.test(s) && !NOT_A_NAME.test(s);
 
 function readPayee(text: string, direction: 'out' | 'in'): string {
-  const heads = direction === 'out' ? 'paid to|sent to|transferred to|paying|to|banking name' : 'received from|from|sent by';
+  const heads = direction === 'out' ? 'paid to|sent to|transferred to|paying|to|banking name' : 'received from|banking name|from|sent by';
   const lines = text.split('\n').map((l) => l.trim());
   // Pictures: a heading, with the name beside or below it.
   if (lines.length > 3) {
@@ -181,7 +195,7 @@ function readPayee(text: string, direction: 'out' | 'in'): string {
 
 function readRefs(text: string): string[] {
   const refs = new Set<string>();
-  const labelled = /(?:utr|rrn|ref(?:erence)?(?:\s*(?:no|number|id))?|upi)\b[^\d\n]{0,30}\n?[^\d\n]{0,20}(\d{12})(?!\d)/gi;
+  const labelled = /(?:utr|rrn|ref(?:erence)?(?:\s*(?:no|number|id))?|upi|transaction id)\b[^\d\n]{0,30}\n?[^\d\n]{0,20}(\d{12})(?!\d)/gi;
   for (const m of text.matchAll(labelled)) refs.add(m[1]!);
   if (!refs.size) {
     const loose = [...text.matchAll(/(?<![\d+])(\d{12})(?!\d)/g)].map((m) => m[1]!).filter((n) => !n.startsWith('91'));
@@ -193,7 +207,7 @@ function readRefs(text: string): string[] {
 }
 
 export function readPayment(input: string, now: number): Reading {
-  const text = input.normalize('NFKC').replace(/\r/g, '').replace(/[\u200b-\u200f\u2060]/g, '').slice(0, 5000);
+  const text = withoutStatusBar(input.normalize('NFKC').replace(/\r/g, '').replace(/[\u200b-\u200f\u2060]/g, '').slice(0, 5000));
   if (/\b\d{4,8}\b\s+is\s+(your|the|an?)?\s*[\w\s]{0,30}(otp|one[- ]time|code|password)|\b(otp|one[- ]time password|verification code)\b(?:[^.\n]|\.\d){0,80}?(is|:)\s*\d{4,8}\b/i.test(text)) return { kind: 'otp' };
   if (/\b(has requested|requested (money|rs|₹|inr)|payment request|collect request|is requesting|requests? (rs|₹|inr))/i.test(text)) return { kind: 'request' };
 
@@ -204,6 +218,9 @@ export function readPayment(input: string, now: number): Reading {
   const today = dayOf(now);
   const on = readDay(text, today);
   const time = on && readTime(text);
+  // Not the start of "******1234@okaxis": that's someone's UPI ID.
+  const digits = /(?:[x*•]{2,}|\bx|\*|\ba\/?c(?:\s*no\.?)?|\bacct|\baccount|\bcard|\bbank|\bending(?:\s+(?:with|in))?)[\s:.*x•-]*(\d{3,4})(?![\d,@]|\.\d)/i.exec(text)?.[1] ?? null;
+  const toSelf = /\bself[- ]?transfer\b/i.test(text);
   const fine = /\b(success(ful(ly)?)?|completed)\b/i.test(text);
   const payment: ReadPayment = {
     direction,
@@ -215,7 +232,9 @@ export function readPayment(input: string, now: number): Reading {
     on,
     at: on && time ? Date.parse(`${on}T${time}:00+05:30`) : null,
     refs: readRefs(text),
-    digits: /(?:[x*•]{2,}|\bx|\*|\ba\/?c(?:\s*no\.?)?|\bacct|\baccount|\bcard|\bbank|\bending(?:\s+(?:with|in))?)[\s:.*x•-]*(\d{3,4})(?![\d,]|\.\d)/i.exec(text)?.[1] ?? null,
+    digits: toSelf ? null : digits,
+    bank: /^\s*(?:sent from|paid from|debited from|credited (?:account|to)|received in)\s*:?\s*(.*\bbank\b.*)$/im.exec(text)?.[1]?.trim().slice(0, 60) ?? null,
+    toDigits: toSelf ? digits : null,
     pending: !fine && /\b(pending|processing|in progress)\b/i.test(text),
   };
   if (!fine && /\b(failed|declined|unsuccessful|not debited|cancelled)\b/i.test(text)) return { kind: 'failed', payment };

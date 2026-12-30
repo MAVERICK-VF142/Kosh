@@ -96,6 +96,20 @@ const message = 'Sent Rs.75.50 From HDFC Bank A/C *4821 To SHARMA STORE On 30/12
 const quote = (s) => `'${s}'`;
 const share = (extras, type) => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`, '-a', 'android.intent.action.SEND', '-t', type, ...extras);
 
+/** Draws a receipt, [text, size, left, text on the right], and shares it like another app would. */
+async function sharePicture(name, back, ink, rows) {
+  const drawn = await page(`(() => { const c = document.createElement('canvas'); c.width = 1080; c.height = 1700; const p = c.getContext('2d'); p.fillStyle = '${back}'; p.fillRect(0, 0, 1080, 1700); p.fillStyle = '${ink}';
+    ${JSON.stringify(rows)}.reduce((y, [t, size, x, right]) => { p.font = size + 'px sans-serif'; p.textAlign = 'left'; p.fillText(t, x, y + size); if (right) { p.textAlign = 'right'; p.fillText(right, 1010, y + size); } return y + size * 2; }, 60);
+    return c.toDataURL('image/png').split(',')[1]; })()`);
+  writeFileSync(`${name}.png`, Buffer.from(drawn, 'base64'));
+  adb('push', `${name}.png`, `/sdcard/Pictures/${name}.png`);
+  adb('shell', 'content call --method scan_volume --uri content://media --arg external_primary');
+  const picture = await until('Android knows the picture', () => /_id=(\d+)/.exec(adb('shell', `content query --uri content://media/external/images/media --projection _id --where "_display_name='${name}.png'"`))?.[1]);
+  // The share menu lets Kosh open the picture. `am` does that only for the address in -d.
+  const address = `content://media/external/images/media/${picture}`;
+  share(['-d', address, '--eu', 'android.intent.extra.STREAM', address, '--grant-read-uri-permission'], 'image/png');
+}
+
 /** The release version is shrunk, which can remove code only it needs. It can't be driven, so look at its screen. */
 async function openRelease(apk) {
   adb('uninstall', APP);
@@ -199,16 +213,7 @@ async function run() {
   step('a card is locked and opened again');
   await press('Home');
 
-  const drawn = await page(`(() => { const c = document.createElement('canvas'); c.width = 1080; c.height = 1500; const p = c.getContext('2d'); p.fillStyle = '#fff'; p.fillRect(0, 0, 1080, 1500); p.fillStyle = '#111';
-    [['To Tea Stall', 60], ['₹24.50', 130], ['Completed', 44], ['30 Dec 2026, 6:42 pm', 44], ['HDFC Bank 4821', 44], ['UPI transaction ID', 40], ['636498765432', 44]].reduce((y, [t, size]) => { p.font = size + 'px sans-serif'; p.fillText(t, 90, y + size); return y + size * 2; }, 90);
-    return c.toDataURL('image/png').split(',')[1]; })()`);
-  writeFileSync('receipt.png', Buffer.from(drawn, 'base64'));
-  adb('push', 'receipt.png', '/sdcard/Pictures/receipt.png');
-  adb('shell', 'content call --method scan_volume --uri content://media --arg external_primary');
-  const picture = await until('Android knows the picture', () => /_id=(\d+)/.exec(adb('shell', `content query --uri content://media/external/images/media --projection _id --where "_display_name='receipt.png'"`))?.[1]);
-  // The share menu lets Kosh open the picture. `am` does that only for the address in -d.
-  const address = `content://media/external/images/media/${picture}`;
-  share(['-d', address, '--eu', 'android.intent.extra.STREAM', address, '--grant-read-uri-permission'], 'image/png');
+  await sharePicture('receipt', '#fff', '#111', [['To Tea Stall', 60, 90], ['₹24.50', 130, 90], ['Completed', 44, 90], ['30 Dec 2026, 6:42 pm', 44, 90], ['HDFC Bank 4821', 44, 90], ['UPI transaction ID', 40, 90], ['636498765432', 44, 90]]);
   await shows('Check and save');
   const read = await page(`[...document.querySelectorAll('main input')].map((i) => i.value).join(' | ')`);
   console.log(`  read from the picture: ${read}`);
@@ -220,6 +225,19 @@ async function run() {
   if ((await typed()) !== '24.50' || !read.includes('Tea Stall') || !read.includes('2026-12-30')) throw new Error('The picture was read wrong');
   await press("Don't save this one");
   step('a shared picture is read on the phone');
+
+  // Like Samsung Wallet: light on black, in the middle, with the phone's own clock on top.
+  await sharePicture('wallet', '#000', '#eee', [['21:01', 36, 60], ['Receipt', 54, 170], ['SHARMA STORE', 48, 380], ['******1234@okaxis', 34, 390], ['HDFC BANK', 34, 450], ['30 DEC 2026, 18:42:20', 34, 370], ['₹1,140.00', 110, 300], ['Sent', 46, 490], ['Sent from:', 44, 70, 'State Bank of India'], ['Transaction ID:', 44, 70, '715210000001'], ['Notes:', 44, 70, 'UPI']]);
+  await shows('Check and save');
+  const wallet = await page(`[...document.querySelectorAll('main input')].map((i) => i.value).join(' | ')`);
+  console.log(`  read from the wallet picture: ${wallet}`);
+  if ((await typed()) === '') {
+    console.log('  the amount was unclear, so it asks');
+    await press('₹1,140');
+  }
+  if ((await typed()).replace(',', '').replace(/\.00$/, '') !== '1140' || !wallet.includes('SHARMA STORE') || !wallet.includes('2026-12-30')) throw new Error(`The wallet picture was read wrong: ${wallet} (${await typed()})`);
+  await press("Don't save this one");
+  step('a receipt like Samsung Wallet is read on the phone');
 
   // The family's book is a second encrypted copy. Both must open again without internet.
   await press('Home');
