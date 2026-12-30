@@ -30,21 +30,22 @@ import {
 import { matchCode } from '../auth/totp';
 import { devices, users } from '../db/schema';
 import { AppError, notFound } from '../errors';
+import { familyOf, leaveFamily } from './family';
 
 const badCode = () => new AppError(410, 'bad_code', "This link was already used or has expired. Ask your admin for a new one.");
 const wrongPassword = () => new AppError(403, 'wrong_password', 'That password is wrong.');
 const emailTaken = () => new AppError(409, 'email_taken', 'That email already has an account. Sign in instead.');
 
 export const publicUser = ({ id, email, name, role }: User) => ({ id, email, name, role });
-/** Every device is told once, so whoever used the reset can't hide it from the owner's other devices. */
-const me = (user: User, device?: DeviceRow): Me => ({
-  ...publicUser(user),
-  authenticator: user.totpSecret !== null,
-  adminResetAt: user.adminResetAt && user.adminResetAt > (device?.resetSeenAt ?? 0) ? user.adminResetAt : null,
-});
-
 export function authRoutes(app: FastifyInstance, ctx: Context) {
   const { db, now, throttle, config } = ctx;
+  /** Every device is told once, so whoever used the reset can't hide it from the owner's other devices. */
+  const me = (user: User, device?: DeviceRow): Me => ({
+    ...publicUser(user),
+    family: familyOf(db, user.id),
+    authenticator: user.totpSecret !== null,
+    adminResetAt: user.adminResetAt && user.adminResetAt > (device?.resetSeenAt ?? 0) ? user.adminResetAt : null,
+  });
   const strict = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
 
   function signIn(req: FastifyRequest, reply: FastifyReply, user: User, deviceName: string): SignedIn {
@@ -192,6 +193,7 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
         const admins = tx.select({ n: count() }).from(users).where(and(eq(users.role, 'admin'), isNull(users.blockedAt))).get()!.n;
         if (admins < 2) throw new AppError(409, 'last_admin', "You're the only admin, so this account can't be deleted.");
       }
+      leaveFamily(tx, user.id);
       tx.delete(users).where(eq(users.id, user.id)).run();
     });
     return reply.clearCookie(ctx.cookie.name, ctx.cookie.options).code(204).send();

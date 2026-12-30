@@ -14,6 +14,7 @@ import type { Db } from './db';
 import { AppError, signedOut } from './errors';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
+import { familyRoutes } from './routes/family';
 import { syncRoutes } from './routes/sync';
 
 export interface Context {
@@ -112,6 +113,7 @@ export async function buildApp({ db, config, now = Date.now }: { db: Db; config:
       api.addHook('onSend', async (_req, reply) => void reply.header('cache-control', 'no-store'));
       authRoutes(api, ctx);
       adminRoutes(api, ctx);
+      familyRoutes(api, ctx);
       syncRoutes(api, ctx);
     },
     { prefix: '/api/v1' },

@@ -107,3 +107,14 @@ An app older than a record's kind keeps the record and doesn't show it.
 A `budget` record is the most to spend on one category in a month. Its id is made from the category, so two devices can't make two. What was spent is always worked out from the payments.
 
 Safe to spend isn't stored. It's money in banks, wallets and cash, less everything owed on credit cards, less repeating payments due before the next repeating income (or the end of the month). Payments still pending count as gone. See `packages/core/src/safe.ts`.
+
+## Family book
+
+A family is a second book that several people share. It has its own tables (`family_records`, `family_revisions`, `family_ops`), the same shape as a person's, so a mistake in one lookup can't mix the two. Sync works the same way, at `/families/<id>/sync`.
+
+- **Everyone in it sees and changes all of it.** Nobody sees another person's own book. Saved cards are refused.
+- One family each. The owner invites with a code that works once, for a week, and can remove people. Removing someone cancels every unused code.
+- `revisions.device` holds the person's name, so each payment shows who added or changed it.
+- When the owner leaves, whoever joined first after them takes over. When the last person leaves, the book is deleted.
+- A phone keeps each book in its own encrypted file, named after the person and the family. Someone who was removed loses the copy when their phone next reaches the server; until then they can read what it last held.
+- Whoever runs the server could still read it, as with everything except saved cards.

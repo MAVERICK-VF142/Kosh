@@ -7,7 +7,7 @@ import { Plus, X } from 'lucide-react';
 import { Link, Navigate } from '@tanstack/react-router';
 import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
-import { commit, useBooks } from '../lib/books';
+import { bookPath, commit, useBooks } from '../lib/books';
 import type { Capture } from '../lib/capture';
 import { fromGroup, toLines, type Form, type FormStart } from '../lib/form';
 import { done, take } from '../lib/inbox';
@@ -353,7 +353,7 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
 
 function History({ id }: { id: string }) {
   const books = useBooks();
-  const list = useQuery({ queryKey: ['history', id], queryFn: () => api<Revision[]>('GET', `/records/${id}/history`), staleTime: 0 });
+  const list = useQuery({ queryKey: ['history', id], queryFn: () => api<Revision[]>('GET', `${bookPath()}/records/${id}/history`), staleTime: 0 });
   return (
     <div className="space-y-2">
       <h3 className="font-semibold">Changes</h3>

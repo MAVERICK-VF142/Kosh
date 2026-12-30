@@ -12,6 +12,7 @@ import { clearFiles } from './lib/save-file';
 import { queries, SignedInAs, startAs, useMe } from './lib/session';
 import { Join, Recover, Reset, SignIn } from './pages/entry';
 import { CardPage, CardPasswordPage, CardsPage, EditCardPage, NewCardPage } from './pages/cards';
+import * as family from './pages/family';
 import * as forms from './pages/forms';
 import { BudgetPage, BudgetsPage, SafePage } from './pages/plan';
 import { RepeatPage, RepeatsPage } from './pages/repeats';
@@ -73,6 +74,11 @@ const router = createRouter({
       createRoute({ getParentRoute: () => inside, path: '/settings/authenticator', component: forms.AuthenticatorPage }),
       createRoute({ getParentRoute: () => inside, path: '/settings/recovery-code', component: forms.RecoveryCodePage }),
       createRoute({ getParentRoute: () => inside, path: '/settings/delete-account', component: forms.DeleteAccountPage }),
+      createRoute({ getParentRoute: () => inside, path: '/family', component: family.FamilyPage }),
+      createRoute({ getParentRoute: () => inside, path: '/family/join', component: family.JoinFamilyPage }),
+      createRoute({ getParentRoute: () => inside, path: '/family/invite', component: family.InvitePage }),
+      createRoute({ getParentRoute: () => inside, path: '/family/members/$id', component: family.RemoveMemberPage }),
+      createRoute({ getParentRoute: () => inside, path: '/family/leave', component: family.LeavePage }),
       createRoute({ getParentRoute: () => inside, path: '/settings/link', component: forms.ShareLinkPage }),
       books.addChildren([
         createRoute({ getParentRoute: () => books, path: '/add', component: forms.AddPage }),

@@ -41,7 +41,7 @@ Share sheet, receipt readers for your apps, CSV and Excel statement import, dupl
 The [release gate](TESTING-AND-QUALITY-PLAN.md#release-gate) passes.
 
 ## Phase 5: Later, one at a time
-Recurring and reminders → safe to spend → budgets → PDF import → household sharing or end-to-end encryption, whichever your users need.
+Recurring and reminders ✔ → safe to spend ✔ → budgets ✔ → PDF import ✔ → household sharing ✔ (a [family book](../DATABASE.md#family-book)) → end-to-end encryption, if people outside the household use the server.
 
 ## What must come before what
 

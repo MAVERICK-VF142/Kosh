@@ -7,7 +7,7 @@ import { Money } from '../components/Money';
 import { Blank, Note } from '../components/Note';
 import { Button, ButtonLink, Page, Problem } from '../components/ui';
 import { api } from '../lib/api';
-import { useOpen } from '../lib/books';
+import { useOpen, which } from '../lib/books';
 import { arrived, inbox } from '../lib/inbox';
 import { queries, useSignedIn } from '../lib/session';
 import { Budgets, SafeLine } from './plan';
@@ -119,6 +119,7 @@ function Wallet({ books, now }: { books: Books; now: Map<string, number> }) {
 export function Home() {
   const me = useSignedIn();
   const { books, ready, problem } = useOpen();
+  const shared = which.use() === 'family';
   const day = today();
   const month = day.slice(0, 7);
   const now = balances(books);
@@ -140,7 +141,7 @@ export function Home() {
         <p role="status" className="text-muted">{problem ?? 'Opening your books'}</p>
       ) : !books.accounts.size ? (
         <>
-          <Blank seed={me.id} colour={200} title="Add your first account" text="Start with the bank or cash you use most. You only need its name and what's in it now." />
+          <Blank seed={me.id} colour={200} title={shared ? 'Add the first family account' : 'Add your first account'} text={shared ? 'A joint account, or the cash kept at home. Everyone in the family sees it.' : "Start with the bank or cash you use most. You only need its name and what's in it now."} />
           <ButtonLink className="mt-5" to="/accounts/new">
             Add an account
           </ButtonLink>

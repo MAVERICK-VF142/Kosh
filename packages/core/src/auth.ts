@@ -25,6 +25,21 @@ export const confirmBody = z.object({ password: z.string().min(1, 'Enter your pa
 /** Turning on authenticator codes: the first code proves the app has the key. */
 export const authenticatorBody = z.object({ password: z.string().min(1, 'Enter your password').max(200), secret: z.string().regex(/^[A-Z2-7]{32}$/), code: sixDigits });
 
+export const familyBody = z.object({ name: z.string().trim().min(1, 'Enter a name').max(40, 'Use a shorter name') });
+export const joinFamilyBody = z.object({ code: z.string().trim().min(1, 'Enter the code').max(100) });
+export interface FamilyMember {
+  id: string;
+  name: string;
+  /** Invites and removes people. */
+  owner: boolean;
+  joinedAt: number;
+}
+export interface Family {
+  id: string;
+  name: string;
+  members: FamilyMember[];
+}
+
 export interface Me {
   id: string;
   email: string;
@@ -34,6 +49,8 @@ export interface Me {
   adminResetAt: number | null;
   /** Signing in also asks for a code from an authenticator app. */
   authenticator: boolean;
+  /** The family whose book this person shares. */
+  family: { id: string; name: string } | null;
 }
 /** `token` is sent only to the Android app. The website gets a cookie it can't read. */
 export interface SignedIn {
@@ -51,7 +68,7 @@ export interface Device {
   lastSeenAt: number;
   current: boolean;
 }
-export interface ServerUser extends Omit<Me, 'adminResetAt' | 'authenticator'> {
+export interface ServerUser extends Omit<Me, 'adminResetAt' | 'authenticator' | 'family'> {
   createdAt: number;
   blocked: boolean;
 }

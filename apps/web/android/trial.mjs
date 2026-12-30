@@ -81,6 +81,17 @@ function online(yes) {
 }
 const files = () => inApp('ls databases 2>/dev/null || true').split(/\s+/).filter((f) => f.startsWith('kosh_'));
 
+/** Checks that nothing in the phone's copies can be read. */
+function encrypted(count) {
+  const names = files();
+  if (names.filter((n) => n.endsWith('SQLite.db')).length !== count) throw new Error(`Expected ${count} on the phone: ${names}`);
+  for (const name of names) {
+    const bytes = execFileSync('adb', ['exec-out', 'run-as', APP, 'cat', `databases/${name}`], { maxBuffer: 1 << 26 });
+    for (const secret of ['SQLite format 3', 'Trialbank', 'Jointbank', 'groceries']) if (bytes.includes(secret)) throw new Error(`${name} holds readable text: ${secret}`);
+  }
+  return names;
+}
+
 const quote = (s) => `'${s}'`;
 const share = (extras, type) => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`, '-a', 'android.intent.action.SEND', '-t', type, ...extras);
 
@@ -130,13 +141,7 @@ async function run() {
   await shows('₹850');
   step('killed without internet: opened again with everything in it');
 
-  const names = files();
-  if (!names.length) throw new Error('No database on the phone');
-  for (const name of names) {
-    const bytes = execFileSync('adb', ['exec-out', 'run-as', APP, 'cat', `databases/${name}`], { maxBuffer: 1 << 26 });
-    for (const secret of ['SQLite format 3', 'Trialbank', 'groceries']) if (bytes.includes(secret)) throw new Error(`${name} holds readable text: ${secret}`);
-  }
-  step(`the phone's copy is encrypted (${names.join(', ')})`);
+  step(`the phone's copy is encrypted (${encrypted(1).join(', ')})`);
 
   online(true);
   await page(`dispatchEvent(new Event('online'))`);
@@ -201,6 +206,35 @@ async function run() {
   if ((await typed()) !== '24.50' || !read.includes('Tea Stall') || !read.includes('2026-12-30')) throw new Error('The picture was read wrong');
   await press("Don't save this one");
   step('a shared picture is read on the phone');
+
+  // The family's book is a second encrypted copy. Both must open again without internet.
+  await press('Home');
+  await press('Settings');
+  await press('Open: family');
+  await type('Name of the family book', 'Kitchen');
+  await press('Start a family book');
+  await shows('Add the first family account');
+  await press('Add an account');
+  await type('Name', 'Jointbank');
+  await type('Balance now', '700');
+  await press('Add');
+  await shows('₹700');
+  await sleep(1500);
+  online(false);
+  await spend('50');
+  await shows('₹650');
+  adb('shell', 'am', 'force-stop', APP);
+  await open();
+  await shows('₹650');
+  await press('Mine');
+  await shows('Trialbank');
+  if (await page(`document.body.innerText.includes('Jointbank')`)) throw new Error("The family's account shows in the person's own book");
+  encrypted(2);
+  online(true);
+  await press('Kitchen');
+  await until('the family payment is sent', () => page(`(dispatchEvent(new Event('online')), document.body.innerText.includes('Jointbank') && !document.body.innerText.includes('waiting to be saved'))`));
+  await press('Mine');
+  step('the family book is kept apart, encrypted, and works without internet');
 
   // A payment that repeats every week makes one alarm, and signing out removes it.
   const alarms = () => (adb('shell', 'dumpsys', 'alarm').match(/^\s*tag=\S*TimedNotificationPublisher/gm) ?? []).length;

@@ -94,7 +94,7 @@ function ServerPeople({ me }: { me: Me }) {
       <Button look="quiet" className="my-3 w-full" busy={invite.isPending} onClick={() => invite.mutate()}>
         Invite someone
       </Button>
-      <p className="mb-3 text-sm text-muted">Kosh never shows people each other's money. But because you run this server, you could reach its data or reset a password, so only invite people who trust you. They're told when you reset theirs.</p>
+      <p className="mb-3 text-sm text-muted">Kosh never shows people each other's money, except what they put in a family book. But because you run this server, you could reach its data or reset a password, so only invite people who trust you. They're told when you reset theirs.</p>
     </Section>
   );
 }
@@ -189,7 +189,7 @@ export function DeleteAccount({ onClose }: { onClose: () => void }) {
           remove.mutate(field(e, 'password'));
         }}
       >
-        <p>Everything you've added to Kosh is deleted. This can't be undone.</p>
+        <p>Everything in your own book is deleted. A family book stays with the others in it, or is deleted if you're the last. This can't be undone.</p>
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
         <Problem error={remove.error} />
         <Button type="submit" look="danger" className="w-full" busy={remove.isPending}>
@@ -234,6 +234,13 @@ export function Settings() {
             <RowLink label="Replace" about="recovery code" to="/settings/recovery-code" />
           </Row>
           {isApp && <Row title="Server" detail={getServer() ?? ''} />}
+        </ul>
+      </Section>
+      <Section title="Family">
+        <ul>
+          <Row title={me.family?.name ?? 'Share a book'} detail={me.family ? 'Your family book' : 'For joint accounts and home spending'}>
+            <RowLink label="Open" about="family" to="/family" />
+          </Row>
         </ul>
       </Section>
       <BooksSettings />
