@@ -92,10 +92,11 @@ public class SharedPlugin extends Plugin {
         }
         try {
             if ("application/pdf".equals(getContext().getContentResolver().getType(picture))) {
-                read(InputImage.fromBitmap(firstPage(picture), 0), text, "a PDF with no writing Kosh could find", null);
+                Bitmap page = firstPage(picture);
+                read(InputImage.fromBitmap(page, 0), text, "a PDF with no writing Kosh could find", null, page);
             } else {
                 InputImage image = InputImage.fromFilePath(getContext(), picture);
-                read(image, text, "a picture of " + image.getWidth() + " by " + image.getHeight() + " with no writing Kosh could find", picture);
+                read(image, text, "a picture of " + image.getWidth() + " by " + image.getHeight() + " with no writing Kosh could find", picture, null);
             }
         } catch (Exception | OutOfMemoryError unreadable) {
             unread(unreadable, text);
@@ -103,12 +104,12 @@ public class SharedPlugin extends Plugin {
     }
 
     /** `again` is the picture, when there are still other ways to look at it. */
-    private void read(InputImage image, String text, String about, Uri again) {
+    private void read(InputImage image, String text, String about, Uri again, Bitmap seen) {
         TextRecognizer reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         reader
             .process(image)
             .addOnSuccessListener(result -> {
-                if (!result.getText().trim().isEmpty()) tell(inOrder(result));
+                if (!result.getText().trim().isEmpty()) tell(inOrder(result, seen != null ? seen : pixels(again, image)));
                 else if (again != null) readOnPaper(again, text, about);
                 else tell(text, about);
             })
@@ -134,7 +135,7 @@ public class SharedPlugin extends Plugin {
             canvas.clipRect(0, seen.getHeight(), seen.getWidth(), seen.getHeight() * 2);
             canvas.drawColor(Color.BLACK);
             canvas.drawBitmap(seen, 0, seen.getHeight(), null);
-            read(InputImage.fromBitmap(paper, 0), text, about, null);
+            read(InputImage.fromBitmap(paper, 0), text, about, null, paper);
         } catch (Exception | OutOfMemoryError unreadable) {
             unread(unreadable, text);
         }
@@ -190,8 +191,39 @@ public class SharedPlugin extends Plugin {
         tell(text, "a file Kosh couldn't open (" + why.getClass().getSimpleName() + ")");
     }
 
+    /** The picture itself, for a second look at its amounts. Null when that isn't possible: then the text stands. */
+    private Bitmap pixels(Uri picture, InputImage image) {
+        if (picture == null || image.getWidth() > 5000 || image.getHeight() > 5000) return null;
+        try (InputStream file = getContext().getContentResolver().openInputStream(picture)) {
+            Bitmap seen = BitmapFactory.decodeStream(file);
+            return seen != null && seen.getWidth() == image.getWidth() && seen.getHeight() == image.getHeight() ? seen : null;
+        } catch (Exception | OutOfMemoryError unreadable) {
+            return null;
+        }
+    }
+
+    private static String withRupee(Text.Line line, Bitmap picture) {
+        String text = line.getText();
+        if (picture == null) return text;
+        for (Text.Element part : line.getElements()) {
+            Rect box = part.getBoundingBox();
+            String read = part.getText();
+            if (box == null || box.height() < 20 || !read.matches("[^\\d₹]?\\d[\\d,.]*")) continue;
+            // The sign may have been left out, so look a little further left too.
+            int tall = box.height();
+            Rect around = new Rect(box.left - tall, box.top - tall / 8, box.right + tall / 10, box.bottom + tall / 8);
+            if (!around.intersect(0, 0, picture.getWidth(), picture.getHeight())) continue;
+            int[] pixels = new int[around.width() * around.height()];
+            picture.getPixels(pixels, 0, around.width(), around.left, around.top, around.width(), around.height());
+            String fixed = RupeeSign.fix(read, pixels, around.width(), around.height());
+            int at = text.indexOf(read);
+            if (at >= 0 && !fixed.equals(read)) text = text.substring(0, at) + fixed + text.substring(at + read.length());
+        }
+        return text;
+    }
+
     /** Top to bottom, then left to right, one line each. */
-    private static String inOrder(Text result) {
+    private static String inOrder(Text result, Bitmap picture) {
         List<Text.Line> lines = new ArrayList<>();
         for (Text.TextBlock block : result.getTextBlocks()) lines.addAll(block.getLines());
         lines.removeIf(line -> line.getBoundingBox() == null);
@@ -210,7 +242,7 @@ public class SharedPlugin extends Plugin {
         StringBuilder text = new StringBuilder();
         for (List<Text.Line> row : rows) {
             row.sort(Comparator.comparingInt(line -> line.getBoundingBox().left));
-            for (Text.Line line : row) text.append(line.getText()).append('\n');
+            for (Text.Line line : row) text.append(withRupee(line, picture)).append('\n');
         }
         return text.toString();
     }

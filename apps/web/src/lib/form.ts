@@ -21,27 +21,39 @@ export type FormStart = Partial<Form>;
 
 const line = (l: Partial<Line> & { paise: number }): Line => ({ from: null, to: null, category: null, adjustment: false, ...l });
 
-export function toLines(f: Form): Line[] {
-  if (!f.account) throw new Error('Choose an account');
-  if (!(f.paise > 0)) throw new Error('Enter an amount above zero');
-  if (f.paise > MAX_PAISE) throw new Error('That amount is too large');
+export type Place = 'amount' | 'category' | 'account' | 'to' | 'shares' | 'on';
+/** Everything that stops this from being saved, by where it is on the page. */
+export function missing(f: Form): Partial<Record<Place, string>> {
+  const out: Partial<Record<Place, string>> = {};
+  if (!(f.paise > 0)) out.amount = 'Type how much it was. It must be above zero.';
+  else if (f.paise > MAX_PAISE) out.amount = 'That amount is too large.';
+  if (!f.account) out.account = f.type === 'in' ? 'Choose the account the money came into.' : 'Choose the account it was paid from.';
+  if (!f.on) out.on = 'Choose the day it happened.';
   if (f.type === 'move') {
-    if (!f.to) throw new Error('Choose where the money goes');
-    if (f.to === f.account) throw new Error('Choose two different accounts');
+    if (!f.to) out.to = 'Choose where the money went.';
+    else if (f.to === f.account) out.to = 'Choose two different accounts.';
+    return out;
+  }
+  const shares = f.type === 'out' ? f.shares.filter((s) => s.paise > 0) : [];
+  const mine = f.paise - shares.reduce((sum, s) => sum + s.paise, 0);
+  if (shares.some((s) => !s.person)) out.shares = 'Choose who each part is for.';
+  else if (new Set(shares.map((s) => s.person)).size !== shares.length) out.shares = 'Each person can have one part.';
+  else if (shares.some((s) => s.person === f.account)) out.shares = "The person who paid can't also have a part.";
+  else if (mine < 0 && f.paise > 0) out.shares = 'The parts add up to more than what was paid.';
+  if (!f.category && (mine > 0 || !shares.length)) out.category = f.type === 'in' ? 'Tap what kind of money this is, like Salary.' : 'Tap what this was for, like Food and drink.';
+  return out;
+}
+
+export function toLines(f: Form): Line[] {
+  const [problem] = Object.values(missing(f));
+  if (problem) throw new Error(problem);
+  if (f.type === 'move') {
     const moved = line({ from: f.account, to: f.to, paise: f.paise });
     return f.charge.paise ? [moved, line({ from: f.account, paise: f.charge.paise, category: f.charge.category })] : [moved];
   }
-  if (f.type === 'in') {
-    if (!f.category) throw new Error('Choose a category');
-    return [line({ to: f.account, paise: f.paise, category: f.category })];
-  }
+  if (f.type === 'in') return [line({ to: f.account, paise: f.paise, category: f.category })];
   const shares = f.shares.filter((s) => s.paise > 0);
-  if (shares.some((s) => !s.person)) throw new Error('Choose who each part is for');
-  if (new Set(shares.map((s) => s.person)).size !== shares.length) throw new Error('Each person can have one part');
-  if (shares.some((s) => s.person === f.account)) throw new Error("The person who paid can't also have a part");
   const mine = f.paise - shares.reduce((sum, s) => sum + s.paise, 0);
-  if (mine < 0) throw new Error("The parts add up to more than what was paid");
-  if (mine > 0 && !f.category) throw new Error('Choose a category');
   return [
     ...(mine > 0 ? [line({ from: f.account, paise: mine, category: f.category })] : []),
     ...shares.map((s) => line({ from: f.account, to: s.person, paise: s.paise })),
