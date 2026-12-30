@@ -1,5 +1,7 @@
 # Phases
 
+> **Replaced** on 30 December 2026 by the [roadmap](research/KOSH-ULTIMATE-ROADMAP.md). Kept for reference.
+
 Each phase ends with something usable. The next starts only when "Done when" is true.
 
 ## Phase 0: Foundation

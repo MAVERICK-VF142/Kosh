@@ -1,0 +1,74 @@
+name: Deploy
+# Push to main: test, build, publish, then ask the server to start it.
+# By hand with a commit: put an earlier version back.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full id of an earlier commit to go back to
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: production
+  cancel-in-progress: false
+jobs:
+  ci:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  server:
+    needs: image
+    # Skipped until the server is set up (docs/DEPLOY-OCI.md).
+    if: ${{ !cancelled() && vars.OCI_HOST != '' && github.ref == 'refs/heads/main' && (needs.image.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions: { contents: read, packages: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Ask the server to start it
+        env:
+          HOST: ${{ vars.OCI_HOST }}
+          LOGIN: ${{ vars.OCI_USER }}
+          KNOWN: ${{ vars.OCI_KNOWN_HOSTS }}
+          KEY: ${{ secrets.OCI_SSH_KEY }}
+          TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077; mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/key; printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          # The token pulls the image and stops working when this job ends.
+          printf '%s\n' "$TOKEN" | ssh -i ~/.ssh/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$LOGIN@$HOST" "deploy $COMMIT" | tee log
+          (cd deploy && sha256sum ./*.sh | sed 's| \./| |'; sha256sum docker-compose.prod.yml 2>/dev/null || (cd .. && sha256sum docker-compose.prod.yml)) | while read -r sum file; do
+            [ "$file" = test.sh ] || grep -q "$sum *$file" log || echo "::warning::$file on the server is different from this commit. Copy it to /opt/kosh."
+          done

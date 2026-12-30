@@ -1,42 +1,45 @@
 # Design
 
-*Kosh* (कोश) means treasury. The look comes from **Indian banknotes**: their colours and the fine engraved line patterns called guilloche.
+*Kosh* (कोश) means treasury. The look is **Indian banknotes under a UV lamp**: the lamp a bank teller uses to see whether a note is real, where the fine engraved lines (guilloche) and the security thread light up.
 
 ## The idea
 
-**Every account is a note.** Each gets a colour from a real rupee note and its own line pattern, generated from its ID so no two match. Home opens with these notes stacked like cash in a wallet. Tap one to pull it out.
+**Every account is a note.** Each gets a colour from a real rupee note and its own line pattern, generated from its ID so no two match. The lines glow, unwind once when a note appears, and slide when you touch it. The dashed thread shifts from green to blue as it moves, like the one in a real ₹500 note.
 
-That stack is the one bold thing. Everything else is quiet: plain surfaces, clear type, no gradients, no glass, no glow.
+The notes are the one bold thing. Everything around them is quiet: plain surfaces, clear type, no gradients as decoration, no glass.
 
-Structure on Home (balances, then dues, then recent activity) leans on [Monarch's dashboard](https://21st.dev/ref/live-screen-monarch/da0ca0c1f9dd41bb).
+Two looks, chosen in Settings: **UV light** (dark, the default) and **Daylight**, for reading in the sun.
 
 ## Colour
 
-Text and background pairs below were calculated to be at least 5:1.
+Text pairs were calculated: at least 5.5:1 on both backgrounds. `edge`, for outlines of controls, is at least 3:1.
 
-| Token | Light | Dark | Use |
+| Token | UV light | Daylight | Use |
 | --- | --- | --- | --- |
-| `ground` | `#E6EAE8` | `#10261F` | App background |
-| `surface` | `#FFFFFF` | `#1A342C` | Sheets, lists |
-| `ink` | `#14312D` | `#EAF0ED` | Text |
-| `muted` | `#50665F` | `#9DB3AA` | Secondary text |
-| `action` | `#F4B41A` | `#F4B41A` | Main button, text always `#14312D` |
-| `in` | `#0B6B45` | `#63CF9B` | Money in |
-| `alert` | `#A81E62` | `#F58DBE` | Overdue, errors, **Check this** |
+| `ground` | `#0F1038` | `#E9EBF7` | App background |
+| `surface` | `#1B1D55` | `#FFFFFF` | Sheets, lists, tab bar |
+| `ink` | `#F0F1FF` | `#10123F` | Text |
+| `muted` | `#B0B4E3` | `#50547F` | Secondary text |
+| `edge` | `#7378C4` | `#7A7FAE` | Outlines of fields and quiet buttons |
+| `action` | `#FFC02E` | `#FFC02E` | Main button and current tab, text always `#10123F` |
+| `in` | `#5FE3A1` | `#0B6B45` | Money in |
+| `alert` | `#FF94BD` | `#A81E62` | Overdue, errors, **Check this** |
 
 **Spending is not red.** Buying lunch isn't an error. Money out is plain `ink` with a minus sign, money in is green with a plus.
 
 ### Note colours
 
-| Note | Fill | Text |
+In daylight a note is filled with its colour. Under UV it is a dark shade of its glow, and only the lines are bright.
+
+| Note | Daylight fill, text | UV glow |
 | --- | --- | --- |
-| ₹10 | `#7A4B32` | white |
-| ₹20 | `#C9CF4A` | ink |
-| ₹50 | `#0E7490` | white |
-| ₹100 | `#B7A6DC` | ink |
-| ₹200 | `#F4B41A` | ink |
-| ₹500 | `#5F6B66` | white |
-| ₹2000 | `#A81E62` | white |
+| ₹10 | `#7A4B32`, white | `#FF9E6B` |
+| ₹20 | `#C9CF4A`, ink | `#E5F25A` |
+| ₹50 | `#0E7490`, white | `#3FE0F0` |
+| ₹100 | `#B7A6DC`, ink | `#B79CFF` |
+| ₹200 | `#F4B41A`, ink | `#FFC02E` |
+| ₹500 | `#5F6B66`, white | `#8CF0B4` |
+| ₹2000 | `#A81E62`, white | `#FF6FB5` |
 
 Colours are inspired by the notes. Never copy a real note's artwork, portrait or emblem.
 
@@ -47,7 +50,8 @@ Colours are inspired by the notes. Never copy a real note's artwork, portrait or
 | Style | Size / line | Weight, width |
 | --- | --- | --- |
 | Amount, large | 44 / 48 | 600, 85 |
-| Title | 24 / 30 | 600, 100 |
+| Page title | 34 / 37 | 700, 118 |
+| Section title | 20 / 25 | 650, 110 |
 | Row, body | 16 / 24 | 450, 100 |
 | Small | 14 / 20 | 450, 100 |
 
@@ -55,7 +59,7 @@ Turn on `tnum` for every amount. Group digits the Indian way: ₹1,00,000. Show 
 
 ## Layout
 
-Left-aligned throughout, amounts right-aligned in lists. Spacing in steps of 4. Notes have 14 px corners, sheets 20, buttons 12, list rows none.
+Left-aligned throughout, amounts right-aligned in lists. Spacing in steps of 4. Notes have 18 px corners, sheets and the floating tab bar 28, buttons 16, list rows none.
 
 ```
 ┌──────────────────────────┐   Tabs
@@ -93,6 +97,8 @@ Left-aligned throughout, amounts right-aligned in lists. Spacing in steps of 4. 
 
 ## Motion
 
+- **A note appearing:** its lines unwind for about a second, then stop. Nothing moves on its own after that, which also saves battery.
+- **Touching a note:** the lines and thread follow the finger.
 - **Pulling a note from the stack:** 280 ms, follows the finger.
 - **Saving a capture:** the sheet folds down into its account's note, which shows the new balance. This is the signature moment.
 - Everything else is 150–200 ms and only answers a tap. With reduced motion on, use a simple fade.
@@ -112,7 +118,7 @@ Plain verbs, sentence case. A button keeps its name through the flow: **Save** l
 ## Always
 
 - Touch targets at least 48 px, visible keyboard focus, labels on every icon.
-- Line patterns stay faint behind text and are hidden from screen readers.
+- Words sit beside or below the engraved flower, never on it. Patterns are hidden from screen readers.
 - Colour never carries meaning alone.
 - Every screen has loading, empty, error and offline states.
 - Works from 320 px wide, with large system text, and clear of the notch and gesture bar.

@@ -1,8 +1,13 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps
+!packages
+!tsconfig*.json
 **/node_modules
 **/dist
 **/dist-app
+**/*.db*
+**/.env*
 apps/web/android
-.git
-.env*
-samples
-*.db*

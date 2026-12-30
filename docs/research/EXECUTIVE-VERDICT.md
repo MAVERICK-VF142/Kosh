@@ -80,7 +80,9 @@ Encrypted databases on each device, a small server that passes changes along, an
 
 **If you only want to track your own spending, install PennyWise today**; it's free and good. Build Kosh if you want several people and devices on your own server, books you can prove, and the satisfaction of owning it. Those reasons hold up. "No app does UPI privately" doesn't.
 
-## Decisions I need from you
+## Decisions
+
+**Approved on 30 December 2026**, except number 5: the animation stays, and the look becomes bolder and more modern ([Design](../DESIGN.md)).
 
 | # | Question | My recommendation |
 | --- | --- | --- |

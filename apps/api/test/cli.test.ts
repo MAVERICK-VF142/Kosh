@@ -1,10 +1,14 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { openDb } from '../src/db';
+
+// The same bundle that ships.
+const built = 'node_modules/.cache/kosh-cli-test';
+beforeAll(() => void execFileSync('node', ['build.mjs', built]));
 
 let dir: string;
 beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'kosh-'))));
@@ -12,7 +16,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const cli = (args: string[], input = '') =>
   new Promise<{ code: number; out: string }>((done) => {
-    const child = execFile('node_modules/.bin/tsx', ['src/cli.ts', ...args], { env: { ...process.env, DATABASE_FILE: join(dir, 'live.db') } }, (err, out, bad) =>
+    const child = execFile('node', [`${built}/cli.mjs`, ...args], { env: { ...process.env, DATABASE_FILE: join(dir, 'live.db') } }, (err, out, bad) =>
       done({ code: err ? 1 : 0, out: out + bad }),
     );
     child.stdin!.end(input);
