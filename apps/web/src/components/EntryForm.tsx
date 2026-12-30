@@ -127,7 +127,7 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
   const seen = capture?.payment;
   const books = useBooks();
   const [form, setForm] = useState<Form>(() => ({ ...usual(books), ...start }));
-  const [amount, setAmount] = useState(text(form.paise));
+  const [amount, setAmount] = useState(capture?.payment.amountOr ? '' : text(form.paise));
   const [charge, setCharge] = useState(text(form.charge.paise));
   const [shares, setShares] = useState(() => form.shares.map((s) => ({ person: s.person, amount: text(s.paise) })));
   const [more, setMore] = useState(Boolean((id || capture || repeat) && (form.payee || form.note || form.pending)));
@@ -168,7 +168,7 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
       const twin = before ? null : findTwin(books, group);
       // All of them at once: agreeing to one must not hide another.
       const warning = [
-        seen && !seen.amountSure && full.paise === seen.paise && `Kosh isn't sure it read the amount right. Is it ${formatPaise(full.paise)}?`,
+        seen && !seen.amountSure && !seen.amountOr && full.paise === seen.paise && `Kosh isn't sure it read the amount right. Is it ${formatPaise(full.paise)}?`,
         settled && `${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}. This changes that.`,
         twin && `This looks like one you already have: ${describe(books.groups.get(twin.id)!, books).title}, ${dayName(books.groups.get(twin.id)!.on)}.`,
       ].filter(Boolean).join(' ');
@@ -223,6 +223,15 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
         }}
       >
         <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id && !capture} required />
+        {seen?.amountOr && (
+          <Choices
+            look="chips"
+            label="Kosh isn't sure it read the amount right. Which is it?"
+            value={amount}
+            onChange={(v) => (setAmount(v), setSure(null))}
+            options={[seen.amountOr, seen.paise].map((p) => [text(p), formatPaise(p)] as const)}
+          />
+        )}
         <Choices
           label="What happened"
           value={form.type}
