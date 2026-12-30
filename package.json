@@ -5,8 +5,8 @@
   "packageManager": "pnpm@12.21.0",
   "engines": { "node": ">=24" },
   "scripts": {
-    "dev": "pnpm -r --parallel --filter ./apps/* dev",
-    "build": "pnpm -r --filter ./apps/* build",
+    "dev": "pnpm -r --parallel --filter './apps/*' dev",
+    "build": "pnpm -r --filter './apps/*' build",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

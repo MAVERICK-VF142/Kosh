@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the other scripts. Everything lives next to it, in /opt/kosh.
 set -euo pipefail
 umask 077
