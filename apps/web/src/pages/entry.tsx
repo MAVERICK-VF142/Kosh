@@ -43,7 +43,8 @@ const ServerField = () =>
   isApp && <Field label="Server address" name="server" defaultValue={getServer() ?? ''} inputMode="url" autoCapitalize="none" required />;
 async function chooseServer(typed = '') {
   if (!isApp) return;
-  const server = cleanServer(typed);
+  // Only the test build made by CI may use a server without https, and only on the same machine.
+  const server = import.meta.env.VITE_TRIAL && typed === 'http://localhost:4100' ? typed : cleanServer(typed);
   if (!server) throw new Error('Enter the server address, like kosh.example.com');
   await setServer(server);
 }

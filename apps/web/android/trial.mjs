@@ -68,8 +68,7 @@ async function run() {
   online(true);
   await open();
   await until('the first screen', () => page(`document.querySelector('form') !== null`));
-  await page(`localStorage.setItem('server', 'http://localhost:4100'); location.reload()`);
-  await sleep(2000);
+  await type('Server address', 'http://localhost:4100');
   await type('Email', EMAIL);
   await type('Password', PASSWORD);
   await press('Sign in');

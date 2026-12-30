@@ -24,6 +24,7 @@ jobs:
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @kosh/web build:app
+        env: { VITE_TRIAL: "1" }
       - name: The Android project is up to date with the packages
         run: git diff --exit-code apps/web/android
       - name: Build, and check the release version too
