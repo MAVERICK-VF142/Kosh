@@ -239,21 +239,33 @@ async function run() {
 
   // A payment that repeats every week makes one alarm, and signing out removes it.
   const alarms = () => (adb('shell', 'dumpsys', 'alarm').match(/^\s*tag=\S*TimedNotificationPublisher/gm) ?? []).length;
-  await press('Home');
-  await press('Add a payment');
-  await type('Amount', '10');
-  await press('Groceries');
-  await page(`[...document.querySelectorAll('main button')].find((b) => b.textContent.includes('note or repeat')).click()`);
-  await until('the repeat choice', () => page(`(() => { const s = [...document.querySelectorAll('main select')].find((x) => [...x.options].some((o) => o.value === 'week')); if (!s) return false;
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'week'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`));
-  await press('Save');
-  await shows('Coming up');
+  const weekly = async () => {
+    await press('Home');
+    await press('Add a payment');
+    await type('Amount', '10');
+    await press('Groceries');
+    await page(`[...document.querySelectorAll('main button')].find((b) => b.textContent.includes('note or repeat')).click()`);
+    await until('the repeat choice', () => page(`(() => { const s = [...document.querySelectorAll('main select')].find((x) => [...x.options].some((o) => o.value === 'week')); if (!s) return false;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'week'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`));
+    await press('Save');
+    await shows('Coming up');
+  };
+  await weekly();
   adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
   const before = alarms();
   await press('Settings');
   await press('Turn on: reminders');
   await until('an alarm is set', () => alarms() > before);
   step('a repeating payment sets a reminder');
+
+  const own = alarms();
+  await press('Home');
+  await press('Kitchen');
+  await shows('Jointbank');
+  await weekly();
+  await until('an alarm for the family is set', () => alarms() > own);
+  await press('Settings');
+  step("the family's repeating payment sets one too");
 
   await press('Sign out');
   await until('signed out', () => page(`location.pathname === '/sign-in'`));
