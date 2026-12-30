@@ -1,20 +1,19 @@
 import { balances, categoryOf, formatPaise, monthOf, report, shiftMonth, type AccountKind, type Books } from '@kosh/core';
 import { Link } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CreditCard, Plus } from 'lucide-react';
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
-import { AccountSheet } from '../components/AccountSheet';
 import { EntryList } from '../components/EntryList';
 import { Money } from '../components/Money';
 import { Blank, noteColours } from '../components/Note';
-import { Button, Field, Page } from '../components/ui';
+import { Button, ButtonLink, Field, Page } from '../components/ui';
 import { useOpen } from '../lib/books';
 import { hidden } from '../lib/ui-state';
 import { describe, monthName, sorted, today } from '../lib/words';
 
-const AddButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <button type="button" aria-label={label} onClick={onClick} className="grid size-12 place-items-center rounded-full bg-surface">
+const AddLink = ({ label, to }: { label: string; to: '/accounts/new' | '/people/new' }) => (
+  <Link to={to} aria-label={label} className="grid size-12 place-items-center rounded-full bg-surface">
     <Plus aria-hidden="true" />
-  </button>
+  </Link>
 );
 
 /** Books that haven't arrived yet must not look like empty books. */
@@ -123,18 +122,17 @@ export function Activity() {
 
 export function People() {
   const { books } = useOpen();
-  const [adding, setAdding] = useState(false);
   const now = balances(books);
   const people = [...books.accounts].filter(([id, a]) => a.kind === 'person' && (!a.archived || now.get(id))).sort(([a], [b]) => Math.abs(now.get(b) ?? 0) - Math.abs(now.get(a) ?? 0));
   const owed = people.reduce((sum, [id]) => sum + Math.max(0, now.get(id) ?? 0), 0);
   const owe = people.reduce((sum, [id]) => sum + Math.max(0, -(now.get(id) ?? 0)), 0);
   return (
-    <Page title="People" action={people.length > 0 && <AddButton label="Add a person" onClick={() => setAdding(true)} />}>
+    <Page title="People" action={people.length > 0 && <AddLink label="Add a person" to="/people/new" />}>
       <Ready>
         {!people.length ? (
           <>
             <Blank seed="people" colour={2000} title="Nobody owes anyone" text="Add a person, then split a bill with them or note what you lent." />
-            <Button className="mt-5" onClick={() => setAdding(true)}>Add a person</Button>
+            <ButtonLink className="mt-5" to="/people/new">Add a person</ButtonLink>
           </>
         ) : (
           <>
@@ -167,7 +165,6 @@ export function People() {
           </>
         )}
       </Ready>
-      {adding && <AccountSheet kind="person" onClose={() => setAdding(false)} />}
     </Page>
   );
 }
@@ -180,7 +177,6 @@ const sections: [string, AccountKind[]][] = [
 ];
 export function Accounts() {
   const { books } = useOpen();
-  const [adding, setAdding] = useState(false);
   const now = balances(books);
   const own = [...books.accounts].filter(([, a]) => a.kind !== 'person');
   const list = (title: string, rows: typeof own) =>
@@ -206,12 +202,12 @@ export function Accounts() {
       </section>
     );
   return (
-    <Page title="Accounts" action={own.length > 0 && <AddButton label="Add an account" onClick={() => setAdding(true)} />}>
+    <Page title="Accounts" action={own.length > 0 && <AddLink label="Add an account" to="/accounts/new" />}>
       <Ready>
         {!own.length ? (
           <>
             <Blank seed="accounts" colour={500} title="No accounts yet" text="Add your banks, cards, wallets and cash. Each gets its own note." />
-            <Button className="mt-5" onClick={() => setAdding(true)}>Add an account</Button>
+            <ButtonLink className="mt-5" to="/accounts/new">Add an account</ButtonLink>
           </>
         ) : (
           <>
@@ -222,8 +218,15 @@ export function Accounts() {
             </p>
           </>
         )}
+        <Link to="/cards" className="mt-8 flex min-h-16 items-center gap-4 rounded-sheet bg-surface px-5 py-2">
+          <CreditCard aria-hidden="true" className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Saved cards</span>
+            <span className="block text-sm text-muted">{books.savedCards.size ? `${books.savedCards.size} locked with your card password` : 'Keep your card numbers here, locked'}</span>
+          </span>
+          <ChevronRight aria-hidden="true" className="shrink-0" />
+        </Link>
       </Ready>
-      {adding && <AccountSheet onClose={() => setAdding(false)} />}
     </Page>
   );
 }

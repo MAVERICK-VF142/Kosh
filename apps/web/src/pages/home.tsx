@@ -2,15 +2,13 @@ import { balances, cardBill, report, type Books, type Me } from '@kosh/core';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Eye, EyeOff } from 'lucide-react';
-import { useState } from 'react';
-import { AccountSheet } from '../components/AccountSheet';
-import { ClashSheet } from '../components/ClashSheet';
 import { EntryList } from '../components/EntryList';
 import { Money } from '../components/Money';
 import { Blank, Note } from '../components/Note';
-import { Button, Page, Problem } from '../components/ui';
+import { Button, ButtonLink, Page, Problem } from '../components/ui';
 import { api } from '../lib/api';
 import { useOpen } from '../lib/books';
+import { arrived, inbox } from '../lib/inbox';
 import { queries, useSignedIn } from '../lib/session';
 import { hidden, setHidden } from '../lib/ui-state';
 import { dayName, monthName, sorted, today } from '../lib/words';
@@ -54,17 +52,35 @@ function ResetNotice({ at }: { at: number }) {
 
 function Clashes() {
   const { clashes } = useOpen();
-  const [open, setOpen] = useState(false);
-  const first = clashes[0];
-  if (!first) return null;
+  if (!clashes.length) return null;
   return (
     <section className="mb-6 rounded-sheet border border-action p-5">
       <h2>{clashes.length === 1 ? 'One change needs you' : `${clashes.length} changes need you`}</h2>
       <p className="mt-1 mb-4 text-muted">Kosh couldn't save these by itself. Nothing is lost.</p>
-      <Button look="quiet" onClick={() => setOpen(true)}>
+      <ButtonLink look="quiet" to="/review">
         Look at {clashes.length === 1 ? 'it' : 'the first'}
-      </Button>
-      {open && <ClashSheet key={first.id} clash={first} onClose={() => setOpen(false)} />}
+      </ButtonLink>
+    </section>
+  );
+}
+
+/** Shared payments that were closed without saving. */
+function Inbox() {
+  const waiting = inbox.use();
+  if (!waiting.length) return null;
+  return (
+    <section className="mb-6 rounded-sheet border border-action p-5">
+      <h2>{waiting.length === 1 ? 'One shared payment to check' : `${waiting.length} shared payments to check`}</h2>
+      <ul className="mt-2 divide-y divide-line">
+        {waiting.map(({ id, payment }) => (
+          <li key={id}>
+            <button type="button" className="flex min-h-14 w-full items-center justify-between gap-4 text-left font-semibold" onClick={() => arrived.set(id)}>
+              <span className="truncate">{payment.payee || (payment.direction === 'out' ? 'Paid' : 'Received')}</span>
+              <Money paise={payment.paise} className="shrink-0" />
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -101,7 +117,6 @@ function Wallet({ books, now }: { books: Books; now: Map<string, number> }) {
 export function Home() {
   const me = useSignedIn();
   const { books, ready, problem } = useOpen();
-  const [adding, setAdding] = useState(false);
   const day = today();
   const month = day.slice(0, 7);
   const now = balances(books);
@@ -118,14 +133,15 @@ export function Home() {
     <Page title={monthName(month)} action={<><HideButton /><Avatar me={me} /></>}>
       {me.adminResetAt && <ResetNotice at={me.adminResetAt} />}
       <Clashes />
+      {books.accounts.size > 0 && <Inbox />}
       {!ready ? (
         <p role="status" className="text-muted">{problem ?? 'Opening your books'}</p>
       ) : !books.accounts.size ? (
         <>
           <Blank seed={me.id} colour={200} title="Add your first account" text="Start with the bank or cash you use most. You only need its name and what's in it now." />
-          <Button className="mt-5" onClick={() => setAdding(true)}>
+          <ButtonLink className="mt-5" to="/accounts/new">
             Add an account
-          </Button>
+          </ButtonLink>
         </>
       ) : (
         <div className="space-y-8">
@@ -174,7 +190,6 @@ export function Home() {
           )}
         </div>
       )}
-      {adding && <AccountSheet onClose={() => setAdding(false)} />}
     </Page>
   );
 }

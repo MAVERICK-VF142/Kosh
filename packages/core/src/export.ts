@@ -21,7 +21,7 @@ export function toCsv(books: Books): string {
   return `\uFEFF${['Date,Amount,From,To,Category,Type,Payee,Note,Status,References,Payment', ...rows].join('\r\n')}\r\n`;
 }
 
-/** Everything, exactly as stored. */
+/** Everything, exactly as stored, except saved cards: these files aren't locked. */
 export const toJson = (books: Books, at: number) =>
   JSON.stringify(
     {

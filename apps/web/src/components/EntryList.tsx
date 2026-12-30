@@ -1,5 +1,5 @@
 import { effectOn, type Books, type Group } from '@kosh/core';
-import { entrySheet } from '../lib/ui-state';
+import { Link } from '@tanstack/react-router';
 import { dayName, describe } from '../lib/words';
 import { Money } from './Money';
 
@@ -11,7 +11,7 @@ function Row({ id, group, books, account }: { id: string; group: Group; books: B
   const quiet = group.status !== 'posted';
   return (
     <li>
-      <button type="button" onClick={() => entrySheet.set({ id })} className="flex min-h-16 w-full items-center justify-between gap-4 py-2 text-left">
+      <Link to="/entries/$id" params={{ id }} className="flex min-h-16 w-full items-center justify-between gap-4 py-2 text-left">
         <span className="min-w-0">
           <span className="block truncate font-semibold">{d.title}</span>
           <span className="block truncate text-sm text-muted">
@@ -20,7 +20,7 @@ function Row({ id, group, books, account }: { id: string; group: Group; books: B
           </span>
         </span>
         <Money paise={paise} sign={gain} className={`shrink-0 text-lg ${quiet ? 'text-muted' : gain ? 'text-in' : ''} ${group.status === 'void' ? 'line-through' : ''}`} />
-      </button>
+      </Link>
     </li>
   );
 }

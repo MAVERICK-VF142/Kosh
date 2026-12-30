@@ -6,7 +6,7 @@ import { Note, type NoteColour } from '../components/Note';
 import { RecoveryCode } from '../components/RecoveryCode';
 import { Button, Field, Problem } from '../components/ui';
 import { cleanServer, readLink } from '../lib/address';
-import { api, deviceName, getServer, isApp, setServer } from '../lib/api';
+import { api, ApiFailure, deviceName, getServer, isApp, setServer } from '../lib/api';
 import { signedIn, signedOut } from '../lib/session';
 
 const stack: [string, NoteColour][] = [
@@ -53,19 +53,23 @@ const linkStyle = 'inline-flex min-h-12 items-center font-semibold underline und
 
 export function SignIn() {
   const go = useNavigate();
+  const [asking, setAsking] = useState(false);
   const login = useMutation({
     mutationFn: async (v: Record<string, string>) => {
       await chooseServer(v.server);
-      await signedIn(await api<SignedIn>('POST', '/auth/login', { email: v.email!, password: v.password!, deviceName: deviceName() }));
+      await signedIn(await api<SignedIn>('POST', '/auth/login', { email: v.email!, password: v.password!, deviceName: deviceName(), ...(v.code && { code: v.code }) }));
     },
     onSuccess: () => go({ to: '/' }),
   });
+  const failed = login.error instanceof ApiFailure ? login.error.code : '';
+  if (failed === 'code_needed' && !asking) setAsking(true);
   return (
     <Wallet title="Sign in to Kosh" intro="Your accounts, cards, cash and money you've lent, in one place.">
       <form onSubmit={(e) => login.mutate(values(e))} className="space-y-5">
         <ServerField />
         <Field label="Email" name="email" type="email" autoComplete="username" required />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+        {asking && <Field label="Code from your authenticator app" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus required />}
         <Problem error={login.error} />
         <Button type="submit" busy={login.isPending} className="w-full">
           Sign in

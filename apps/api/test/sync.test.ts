@@ -29,6 +29,19 @@ const account = async (token = me) => {
 };
 
 describe('sync', () => {
+  it('keeps only the latest version of a saved card, and nothing of a deleted one', async () => {
+    const card = (locked: string) => ({ name: 'HDFC', type: 'debit', network: 'visa', digits: '1111', salt: 'a'.repeat(22), iv: 'b'.repeat(16), locked });
+    const id = newId();
+    const bodies = () => s.db.$client.prepare('select body from revisions where record_id = ?').all(id);
+    expect((await sync([op('savedCard', id, 0, card('x'.repeat(60))), op('savedCard', id, 1, card('y'.repeat(60)))])).results.map((r) => r.status)).toEqual(['ok', 'ok']);
+    expect(bodies()).toHaveLength(1);
+    expect(JSON.stringify(bodies())).not.toContain('xxxx');
+    expect((await sync([op('savedCard', id, 2, null)])).results[0]!.status).toBe('ok');
+    expect(bodies()).toEqual([{ body: null }]);
+    // A number sent unlocked by mistake is never stored.
+    expect((await sync([op('savedCard', newId(), 0, { ...card('z'.repeat(60)), number: '4111111111111111' })])).results[0]!.status).toBe('refused');
+  });
+
   it('saves in order within one request and hands it all to another device', async () => {
     const [a, g] = [newId(), newId()];
     const first = await sync([op('account', a, 0, bank), op('group', g, 0, spend(a))]);

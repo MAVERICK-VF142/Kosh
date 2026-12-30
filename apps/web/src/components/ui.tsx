@@ -1,11 +1,18 @@
-import { X } from 'lucide-react';
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createLink } from '@tanstack/react-router';
+import { ArrowLeft } from 'lucide-react';
+import { useEffect, useId, useRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
 
 const looks = {
   main: 'bg-action text-on-action',
   quiet: 'border border-edge text-ink',
   danger: 'border border-alert text-alert',
 };
+
+const shape = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-control px-6 text-center font-semibold transition-[scale,opacity] duration-150 active:scale-[0.97] disabled:opacity-60 motion-reduce:transition-none';
+type Anchor = AnchorHTMLAttributes<HTMLAnchorElement> & { ref?: Ref<HTMLAnchorElement> };
+
+/** Looks like a button, opens a page. */
+export const ButtonLink = createLink(({ look = 'main', className = '', ...rest }: Anchor & { look?: keyof typeof looks }) => <a {...rest} className={`${shape} ${looks[look]} ${className}`} />);
 
 export function Button({
   look = 'main',
@@ -20,7 +27,7 @@ export function Button({
       {...rest}
       aria-busy={busy}
       disabled={busy || rest.disabled}
-      className={`inline-flex min-h-14 items-center justify-center gap-2 rounded-control px-6 font-semibold transition-[scale,opacity] duration-150 active:scale-[0.97] disabled:opacity-60 motion-reduce:transition-none ${looks[look]} ${className}`}
+      className={`${shape} ${looks[look]} ${className}`}
     >
       {children}
     </button>
@@ -56,38 +63,27 @@ export const Problem = ({ error }: { error: Error | null }) => (
   </p>
 );
 
-export function Sheet({ title, onClose, leaving = false, children }: { title: string; onClose: () => void; leaving?: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
+/** A page for one thing to do. The arrow leads back to where it was opened. */
+export function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const dialog = ref.current!;
-    if (!dialog.open) dialog.showModal();
-    if (!dialog.querySelector('input')) document.getElementById(titleId)?.focus();
-    return () => dialog.close();
-  }, [titleId]);
+    if (!document.activeElement?.matches('main input')) heading.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      className={`sheet ${leaving ? 'sheet-out' : ''} m-auto mb-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-sheet bg-surface p-0 text-ink sm:mb-auto sm:rounded-sheet`}
-    >
-      <div className="px-6 pt-4 pb-[calc(1.5rem+var(--bottom))]">
-        <div className="mb-4 flex items-center justify-between gap-4">
-          <h2 id={titleId} tabIndex={-1}>{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-3 grid size-12 place-items-center rounded-control">
-            <X aria-hidden="true" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
+    <>
+      <header className="mb-6 flex min-h-12 items-center gap-1">
+        <button type="button" onClick={onBack} aria-label="Back" className="-ml-3 grid size-12 shrink-0 place-items-center rounded-control">
+          <ArrowLeft aria-hidden="true" />
+        </button>
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 wrap-anywhere">{title}</h1>
+      </header>
+      {children}
+    </>
   );
 }
+
+/** Keeps the main button in reach on a long page. */
+export const Bottom = ({ children }: { children: ReactNode }) => <div className="sticky bottom-0 -mx-5 bg-ground px-5 pt-2 pb-[calc(0.75rem+var(--bottom))]">{children}</div>;
 
 export const Page = ({ title, back, action, children }: { title: string; back?: ReactNode; action?: ReactNode; children: ReactNode }) => (
   <>
@@ -122,3 +118,9 @@ export const RowButton = ({ label, about, ...rest }: { label: string; about: str
     {label}
   </button>
 );
+
+export const RowLink = createLink(({ label, about, ...rest }: Anchor & { label: string; about: string }) => (
+  <a {...rest} aria-label={`${label}: ${about}`} className="inline-flex min-h-12 shrink-0 items-center px-2 font-semibold underline underline-offset-4">
+    {label}
+  </a>
+));

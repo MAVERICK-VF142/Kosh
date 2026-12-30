@@ -85,3 +85,13 @@ This is an estimate from your entries. Interest, fees and tax appear only once y
 ## Migrations
 
 Migrations only add. Removing a column waits until no installed app or rollback release uses it.
+
+## Saved cards
+
+A `savedCard` record keeps a debit or credit card. The number, expiry and name on the card are sealed on the person's device (AES-256-GCM, with a key made from a separate card password by PBKDF2-SHA256, 600,000 rounds). The server gets the sealed text, the last 4 digits, the network and the name the person gave it. It never gets the card password.
+
+- **Nobody can reset the card password.** Forgetting it means adding the cards again.
+- **CVV and PIN are never asked for or stored.**
+- Only the latest version is kept in `revisions`, so a deleted card or an old password leaves nothing in the live database. Older backups still hold the sealed text until they expire.
+- Exports leave cards out.
+- The website's code comes from the server, so someone who took over the server could change it to steal a card password as it's typed. The Android app carries its own code and doesn't have this weakness.

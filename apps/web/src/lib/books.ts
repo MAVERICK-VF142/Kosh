@@ -1,5 +1,7 @@
 import { emptyBooks, memoryDisk, Replica, type Books, type Change, type Clash, type SyncReply } from '@kosh/core';
 import { api, ApiFailure, isApp } from './api';
+import { hideCard } from './cards';
+import { emptyInbox } from './inbox';
 import { signedOut } from './session';
 import { store } from './store';
 
@@ -51,6 +53,10 @@ export async function syncNow() {
 export function openBooks(userId: string): () => void {
   let closed = false;
   owner = userId;
+  // Shared payments wait for the person who shared them, not for whoever signs in next.
+  const before = localStorage.getItem('inboxOf');
+  if (before && before !== userId) void emptyInbox();
+  localStorage.setItem('inboxOf', userId);
   let leave = () => {};
   // A browser may be a shared computer, so nothing stays behind there.
   const disk = isApp ? import('./phone').then((p) => p.openDisk(userId)) : Promise.resolve(memoryDisk());
@@ -69,6 +75,7 @@ export function openBooks(userId: string): () => void {
   addEventListener('beforeunload', hold);
   return () => {
     closed = true;
+    hideCard();
     clearTimeout(timer);
     leave();
     replica = null;
@@ -104,6 +111,7 @@ const wipe = async () => {
 export async function closeForGood() {
   replica = null;
   await wipe();
+  await emptyInbox();
   await signedOut();
 }
 /** Only when the phone's copy can't be read: removes it, so it can be downloaded again. */

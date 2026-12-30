@@ -70,18 +70,36 @@ export const groupSchema = z.strictObject({
 /** "The bank said this much at the END of that day." Everything up to it is settled. */
 export const checkpointSchema = z.strictObject({ account: id, on: day, bankPaise: signed });
 
-export const bodies = { account: accountSchema, category: categorySchema, group: groupSchema, checkpoint: checkpointSchema };
+export const cardNetworks = ['visa', 'mastercard', 'rupay', 'amex', 'diners', 'other'] as const;
+export type CardNetwork = (typeof cardNetworks)[number];
+/**
+ * Details of a real debit or credit card. The number, name and expiry are inside `locked`, sealed on
+ * the person's device with a card password the server never gets. The rest is only enough to list it.
+ */
+export const savedCardSchema = z.strictObject({
+  name,
+  type: z.enum(['debit', 'credit']),
+  network: z.enum(cardNetworks),
+  digits: z.string().regex(/^\d{4}$/),
+  salt: z.string().regex(/^[\w-]{22}$/),
+  iv: z.string().regex(/^[\w-]{16}$/),
+  locked: z.string().regex(/^[\w-]{40,800}$/),
+});
+
+export const bodies = { account: accountSchema, category: categorySchema, group: groupSchema, checkpoint: checkpointSchema, savedCard: savedCardSchema };
 export type Kind = keyof typeof bodies;
 export type Account = z.infer<typeof accountSchema>;
 export type Category = z.infer<typeof categorySchema>;
 export type Line = z.infer<typeof lineSchema>;
 export type Group = z.infer<typeof groupSchema>;
 export type Checkpoint = z.infer<typeof checkpointSchema>;
+export type SavedCard = z.infer<typeof savedCardSchema>;
 export interface Bodies {
   account: Account;
   category: Category;
   group: Group;
   checkpoint: Checkpoint;
+  savedCard: SavedCard;
 }
 
 /** The same on every device from the start, so two phones never each create "Food". */

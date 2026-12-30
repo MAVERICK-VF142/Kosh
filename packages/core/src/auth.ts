@@ -10,7 +10,9 @@ const strong = (v: { password: string; email?: string }, ctx: z.RefinementCtx) =
 const deviceName = z.string().trim().min(1).max(80);
 const code = z.string().regex(/^[\w-]{20,100}$/, 'That link is incomplete. Copy the whole link and open it again.');
 
-export const loginBody = z.object({ email, password: z.string().min(1, 'Enter your password').max(200), deviceName });
+/** From an authenticator app, typed with or without a space. */
+const sixDigits = z.string().transform((v) => v.replace(/\s/g, '')).pipe(z.string().regex(/^\d{6}$/, 'Enter the 6 digits from your authenticator app'));
+export const loginBody = z.object({ email, password: z.string().min(1, 'Enter your password').max(200), deviceName, code: sixDigits.optional() });
 const person = { email, name: z.string().trim().min(1, 'Enter your name').max(80), password: newPassword };
 export const newUser = z.object(person).superRefine(strong);
 export const signupBody = z.object({ ...person, code, deviceName }).superRefine(strong);
@@ -20,6 +22,9 @@ export const changePasswordBody = z.object({ current: z.string().min(1, 'Enter y
 /** For anything serious enough to ask for the password again. */
 export const confirmBody = z.object({ password: z.string().min(1, 'Enter your password').max(200) });
 
+/** Turning on authenticator codes: the first code proves the app has the key. */
+export const authenticatorBody = z.object({ password: z.string().min(1, 'Enter your password').max(200), secret: z.string().regex(/^[A-Z2-7]{32}$/), code: sixDigits });
+
 export interface Me {
   id: string;
   email: string;
@@ -27,6 +32,8 @@ export interface Me {
   role: 'admin' | 'member';
   /** Set until this device has shown that an admin changed the password. */
   adminResetAt: number | null;
+  /** Signing in also asks for a code from an authenticator app. */
+  authenticator: boolean;
 }
 /** `token` is sent only to the Android app. The website gets a cookie it can't read. */
 export interface SignedIn {
@@ -44,7 +51,7 @@ export interface Device {
   lastSeenAt: number;
   current: boolean;
 }
-export interface ServerUser extends Omit<Me, 'adminResetAt'> {
+export interface ServerUser extends Omit<Me, 'adminResetAt' | 'authenticator'> {
   createdAt: number;
   blocked: boolean;
 }

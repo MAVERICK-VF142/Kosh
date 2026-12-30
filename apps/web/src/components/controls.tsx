@@ -46,7 +46,7 @@ export function Choices<T extends string>({ label, value, options, onChange, loo
   return (
     <fieldset>
       <legend className={look === 'switch' ? 'sr-only' : 'mb-2 font-semibold'}>{label}</legend>
-      <div className={look === 'switch' ? 'flex gap-1 rounded-[20px] bg-ground p-1' : 'flex flex-wrap gap-2'}>
+      <div className={look === 'switch' ? 'flex gap-1 rounded-[20px] bg-surface p-1' : 'flex flex-wrap gap-2'}>
         {options.map(([key, text]) => (
           <label key={key} className={`flex min-h-12 cursor-pointer items-center font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink ${each}`}>
             <input type="radio" name={name} className="sr-only" checked={value === key} onChange={() => onChange(key)} />

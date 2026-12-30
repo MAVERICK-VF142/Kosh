@@ -6,10 +6,13 @@ import { Shell } from './components/Shell';
 import { Button, Problem } from './components/ui';
 import { restore } from './lib/api';
 import './lib/theme';
+import { listen } from './lib/inbox';
 import { locked, unlock } from './lib/lock';
 import { clearFiles } from './lib/save-file';
 import { queries, SignedInAs, startAs, useMe } from './lib/session';
 import { Join, Recover, Reset, SignIn } from './pages/entry';
+import { CardPage, CardPasswordPage, CardsPage, EditCardPage, NewCardPage } from './pages/cards';
+import * as forms from './pages/forms';
 import { Settings } from './pages/settings';
 import { AccountPage } from './pages/account';
 import { Home } from './pages/home';
@@ -54,6 +57,7 @@ function SignedOutOnly() {
 
 const root = createRootRoute({ component: Outlet, notFoundComponent: () => <Navigate to="/" replace /> });
 const inside = createRoute({ getParentRoute: () => root, id: 'inside', component: SignedInOnly });
+const books = createRoute({ getParentRoute: () => inside, id: 'books', component: forms.WithBooks });
 const router = createRouter({
   routeTree: root.addChildren([
     inside.addChildren([
@@ -63,6 +67,31 @@ const router = createRouter({
       createRoute({ getParentRoute: () => inside, path: '/accounts', component: Accounts }),
       createRoute({ getParentRoute: () => inside, path: '/accounts/$id', component: AccountPage }),
       createRoute({ getParentRoute: () => inside, path: '/settings', component: Settings }),
+      createRoute({ getParentRoute: () => inside, path: '/settings/password', component: forms.PasswordPage }),
+      createRoute({ getParentRoute: () => inside, path: '/settings/authenticator', component: forms.AuthenticatorPage }),
+      createRoute({ getParentRoute: () => inside, path: '/settings/recovery-code', component: forms.RecoveryCodePage }),
+      createRoute({ getParentRoute: () => inside, path: '/settings/delete-account', component: forms.DeleteAccountPage }),
+      createRoute({ getParentRoute: () => inside, path: '/settings/link', component: forms.ShareLinkPage }),
+      books.addChildren([
+        createRoute({ getParentRoute: () => books, path: '/add', component: forms.AddPage }),
+        createRoute({ getParentRoute: () => books, path: '/paste', component: forms.PastePage }),
+        createRoute({ getParentRoute: () => books, path: '/review', component: forms.ClashPage }),
+        createRoute({ getParentRoute: () => books, path: '/entries/$id', component: forms.PaymentPage }),
+        createRoute({ getParentRoute: () => books, path: '/entries/$id/edit', component: forms.EditPaymentPage }),
+        createRoute({ getParentRoute: () => books, path: '/entries/$id/refund', component: forms.RefundPage }),
+        createRoute({ getParentRoute: () => books, path: '/accounts/new', component: forms.NewAccountPage }),
+        createRoute({ getParentRoute: () => books, path: '/people/new', component: forms.NewPersonPage }),
+        createRoute({ getParentRoute: () => books, path: '/accounts/$id/edit', component: forms.EditAccountPage }),
+        createRoute({ getParentRoute: () => books, path: '/accounts/$id/match', component: forms.MatchPage }),
+        createRoute({ getParentRoute: () => books, path: '/accounts/$id/import', component: forms.ImportPage }),
+        createRoute({ getParentRoute: () => books, path: '/settings/categories/new', component: forms.NewCategoryPage }),
+        createRoute({ getParentRoute: () => books, path: '/settings/categories/$id', component: forms.EditCategoryPage }),
+        createRoute({ getParentRoute: () => books, path: '/cards', component: CardsPage }),
+        createRoute({ getParentRoute: () => books, path: '/cards/new', component: NewCardPage }),
+        createRoute({ getParentRoute: () => books, path: '/cards/password', component: CardPasswordPage }),
+        createRoute({ getParentRoute: () => books, path: '/cards/$id', component: CardPage }),
+        createRoute({ getParentRoute: () => books, path: '/cards/$id/edit', component: EditCardPage }),
+      ]),
     ]),
     createRoute({ getParentRoute: () => root, path: '/sign-in', component: SignedOutOnly }),
     createRoute({ getParentRoute: () => root, path: '/join', component: Join }),
@@ -80,6 +109,7 @@ declare module '@tanstack/react-router' {
 
 startAs(await restore());
 void clearFiles();
+void listen();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>

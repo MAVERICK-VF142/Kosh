@@ -1,0 +1,2 @@
+# The example key printed in RFC 6238 ("12345678901234567890"), used to test authenticator codes. Not a secret.
+f3b914ddbbdc58080e1b7b74326743622f024651:apps/api/test/authenticator.test.ts:generic-api-key:25

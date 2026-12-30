@@ -80,9 +80,6 @@
   [tabindex='-1']:focus {
     outline: none;
   }
-  dialog::backdrop {
-    background: rgb(6 6 28 / 0.7);
-  }
 }
 
 @utility amount {
@@ -96,6 +93,10 @@
   color: light-dark(var(--text), var(--ink));
   background: light-dark(var(--fill), oklch(from var(--glow) 0.29 0.085 h));
   touch-action: pan-y;
+}
+/* Behind text that must be read digit by digit. */
+.note-clear {
+  background: light-dark(var(--fill), oklch(from var(--glow) 0.29 0.085 h));
 }
 .note-lines {
   color: light-dark(color-mix(in srgb, var(--text) 40%, transparent), color-mix(in srgb, var(--glow) 70%, transparent));
@@ -117,26 +118,14 @@
   }
 }
 
-.sheet[open] {
-  animation: sheet-in 420ms var(--spring);
-}
-/* Saved: the sheet is put away. */
-.sheet-out[open] {
-  animation: sheet-out 260ms ease-in both;
-}
-@keyframes sheet-out {
-  to {
-    transform: translateY(100%);
-  }
-}
 .toast-in {
-  animation: sheet-in 420ms var(--spring);
+  animation: toast-in 420ms var(--spring);
 }
 /* Notes stacked in the wallet stay apart. */
 .note-edge {
   box-shadow: 0 -6px 16px light-dark(rgb(16 18 63 / 0.14), rgb(6 6 28 / 0.4));
 }
-@keyframes sheet-in {
+@keyframes toast-in {
   from {
     transform: translateY(40%);
   }
@@ -154,7 +143,6 @@
 @media (prefers-reduced-motion: reduce) {
   .note-in,
   .toast-in,
-  .sheet[open],
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {

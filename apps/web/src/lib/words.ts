@@ -13,6 +13,8 @@ export function dayName(day: Day): string {
   if (day === addDays(now, -1)) return 'Yesterday';
   return (day.slice(0, 4) === now.slice(0, 4) ? short : long).format(at(day));
 }
+/** The date itself, for the middle of a sentence. */
+export const plainDay = (day: Day) => (day.slice(0, 4) === today().slice(0, 4) ? short : long).format(at(day));
 export const monthName = (m: string) => (m.slice(0, 4) === today().slice(0, 4) ? month : monthYear).format(at(`${m}-01`));
 
 export const kindNames: Record<AccountKind, string> = { bank: 'Bank account', card: 'Credit card', cash: 'Cash', wallet: 'Wallet or UPI Lite', person: 'Person', loan: 'Loan', asset: 'Investment' };

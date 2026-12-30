@@ -1,23 +1,25 @@
 import { addDays, balances, effectOn, newId, parseRupees, type Change } from '@kosh/core';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { commit, useBooks } from '../lib/books';
-import { toast } from '../lib/ui-state';
+import { matching, toast } from '../lib/ui-state';
 import { dayName, today } from '../lib/words';
 import { AmountField } from './controls';
 import { EntryList } from './EntryList';
 import { Money } from './Money';
-import { Button, Field, Problem, Sheet } from './ui';
+import { Button, Field, Problem, SubPage } from './ui';
 
 /** "What does the bank say?" Finds the difference, helps explain it, and marks the day as settled. */
-export function MatchSheet({ id, onClose }: { id: string; onClose: () => void }) {
+export function MatchForm({ id, onClose }: { id: string; onClose: () => void }) {
   const books = useBooks();
   const account = books.accounts.get(id)!;
   const owed = account.kind === 'card' || account.kind === 'loan';
   const cash = account.kind === 'cash';
-  const [on, setOn] = useState(today());
-  const [typed, setTyped] = useState('');
-  const [below, setBelow] = useState(false);
+  const [kept] = useState(() => (matching.get()?.id === id ? matching.get() : null));
+  useEffect(() => matching.set(null), []);
+  const [on, setOn] = useState(kept?.on ?? today());
+  const [typed, setTyped] = useState(kept?.typed ?? '');
+  const [below, setBelow] = useState(kept?.below ?? false);
   const read = parseRupees(typed);
   const bank = read === null ? null : owed || below ? -read : read;
   const kosh = balances(books, on).get(id) ?? 0;
@@ -50,7 +52,7 @@ export function MatchSheet({ id, onClose }: { id: string; onClose: () => void })
     },
   });
   return (
-    <Sheet title={cash ? 'Count your cash' : `Match ${account.name}`} onClose={onClose}>
+    <SubPage title={cash ? 'Count your cash' : `Match ${account.name}`} onBack={onClose}>
       <form className="space-y-5" onSubmit={(e) => (e.preventDefault(), gap === 0 && save.mutate(false))}>
         <Field label={cash ? 'Counted on' : 'At the end of'} type="date" value={on} min={account.openingOn} max={today()} onChange={(e) => setOn(e.target.value)} required />
         <AmountField label={cash ? 'You have' : owed ? 'The bank says you owe' : 'The bank says'} value={typed} onChange={(e) => setTyped(e.target.value)} required />
@@ -79,7 +81,9 @@ export function MatchSheet({ id, onClose }: { id: string; onClose: () => void })
             {guilty.length > 0 ? (
               <>
                 <p>{guilty.length === 1 ? 'This one is exactly the difference. Is it wrong, doubled or still pending?' : 'Each of these is exactly the difference. Is one wrong or doubled?'}</p>
-                <EntryList entries={guilty} books={books} />
+                <div onClickCapture={() => matching.set({ id, on, typed, below })}>
+                  <EntryList entries={guilty} books={books} />
+                </div>
               </>
             ) : (
               <p className="text-muted">
@@ -100,6 +104,6 @@ export function MatchSheet({ id, onClose }: { id: string; onClose: () => void })
           </Button>
         )}
       </form>
-    </Sheet>
+    </SubPage>
   );
 }

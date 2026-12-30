@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  authenticatorBody,
   changePasswordBody,
   confirmBody,
   loginBody,
@@ -11,7 +12,7 @@ import {
   type RecoveryCode,
   type SignedIn,
 } from '@kosh/core';
-import { and, count, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Context } from '../app';
 import { checkPassword, hashPassword } from '../auth/passwords';
@@ -26,6 +27,7 @@ import {
   type DeviceRow,
   type User,
 } from '../auth/sessions';
+import { matchCode } from '../auth/totp';
 import { devices, users } from '../db/schema';
 import { AppError, notFound } from '../errors';
 
@@ -37,6 +39,7 @@ export const publicUser = ({ id, email, name, role }: User) => ({ id, email, nam
 /** Every device is told once, so whoever used the reset can't hide it from the owner's other devices. */
 const me = (user: User, device?: DeviceRow): Me => ({
   ...publicUser(user),
+  authenticator: user.totpSecret !== null,
   adminResetAt: user.adminResetAt && user.adminResetAt > (device?.resetSeenAt ?? 0) ? user.adminResetAt : null,
 });
 
@@ -59,6 +62,15 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
       throw new AppError(401, 'wrong_login', 'That email or password is wrong.');
     }
     if (user.blockedAt) throw new AppError(403, 'blocked', 'This account is blocked. Ask your admin.');
+    if (user.totpSecret) {
+      if (!body.code) throw new AppError(401, 'code_needed', 'Enter the code from your authenticator app.');
+      const step = matchCode(user.totpSecret, body.code, now(), user.totpStep ?? 0);
+      // The condition makes two sign-ins with one code at the same moment impossible.
+      const unused = and(eq(users.id, user.id), or(isNull(users.totpStep), lt(users.totpStep, step ?? 0)));
+      if (step === null || !db.update(users).set({ totpStep: step }).where(unused).run().changes) {
+        throw new AppError(401, 'wrong_code', 'That code is wrong or was already used. Wait for the next one.');
+      }
+    }
     throttle.passed(req.ip, body.email);
     return signIn(req, reply, user, body.deviceName);
   });
@@ -95,7 +107,7 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     return reply.code(204).send();
   });
 
-  /** Back in without the admin. The code is replaced, so it works once. */
+  /** Back in without the admin. The code is replaced, so it works once. Also the way in after losing the authenticator app. */
   app.post('/auth/recover', strict, async (req): Promise<RecoveryCode> => {
     const body = recoverBody.parse(req.body);
     throttle.attempt(req.ip, body.email);
@@ -105,7 +117,7 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     const passwordHash = await hashPassword(body.password);
     const recoveryCode = newRecoveryCode();
     db.transaction((tx) => {
-      const user = tx.update(users).set({ passwordHash, recoveryHash: hashRecoveryCode(recoveryCode) }).where(byCode).returning().get();
+      const user = tx.update(users).set({ passwordHash, recoveryHash: hashRecoveryCode(recoveryCode), totpSecret: null, totpStep: null }).where(byCode).returning().get();
       if (!user) throw wrong();
       tx.delete(devices).where(eq(devices.userId, user.id)).run();
     });
@@ -152,6 +164,24 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     const recoveryCode = newRecoveryCode();
     db.update(users).set({ recoveryHash: hashRecoveryCode(recoveryCode) }).where(eq(users.id, user.id)).run();
     return { recoveryCode };
+  });
+
+  app.post('/auth/authenticator', strict, async (req, reply) => {
+    const { user, deviceId } = ctx.session(req);
+    const body = authenticatorBody.parse(req.body);
+    await confirm(req, user, body.password);
+    const step = matchCode(body.secret, body.code, now(), 0);
+    if (step === null) throw new AppError(400, 'wrong_code', "That code doesn't match. Check that your phone's clock is right, then try the next code.");
+    db.update(users).set({ totpSecret: body.secret, totpStep: step }).where(eq(users.id, user.id)).run();
+    endOtherSessions(db, user.id, deviceId); // they signed in without a code
+    return reply.code(204).send();
+  });
+
+  app.post('/auth/authenticator/off', strict, async (req, reply) => {
+    const { user } = ctx.session(req);
+    await confirm(req, user, confirmBody.parse(req.body).password);
+    db.update(users).set({ totpSecret: null, totpStep: null }).where(eq(users.id, user.id)).run();
+    return reply.code(204).send();
   });
 
   app.post('/auth/delete-account', strict, async (req, reply) => {

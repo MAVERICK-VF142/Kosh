@@ -1,5 +1,7 @@
 # Smart capture
 
+> **As built, 30 December 2026.** `SharedPlugin.java` reads pictures with ML Kit's Latin model on the phone and never copies them. The reader is `packages/core/src/read-payment.ts` and the matching is `apps/web/src/lib/capture.ts`. There is one careful general reader, not one per app. The layouts in its tests are invented, not collected, so no accuracy is claimed yet. Every capture is checked by the person before it's saved. ML Kit itself may send Google usage statistics, never the picture.
+
 You pay, tap **Share** in the UPI app and pick Kosh. A filled-in sheet opens. You tap **Save**.
 
 ## Steps

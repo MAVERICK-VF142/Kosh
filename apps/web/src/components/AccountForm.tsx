@@ -6,14 +6,14 @@ import { toast } from '../lib/ui-state';
 import { kindNames, today } from '../lib/words';
 import { AmountField, Choices, Select } from './controls';
 import { noteColours, type NoteColour } from './Note';
-import { Button, Field, Problem, Sheet } from './ui';
+import { Button, Field, Problem, SubPage } from './ui';
 
 const colours: Record<NoteColour, string> = { 10: 'Brown', 20: 'Lime', 50: 'Teal', 100: 'Lavender', 200: 'Marigold', 500: 'Stone', 2000: 'Magenta' };
 const owes = (kind: AccountKind) => kind === 'card' || kind === 'loan';
 
-export function AccountSheet({ id, kind: first = 'bank', onClose }: { id?: string; kind?: AccountKind; onClose: () => void }) {
+export function AccountForm({ id, kind: first = 'bank', onClose }: { id?: string; kind?: AccountKind; onClose: () => void }) {
   const books = useBooks();
-  const old = id ? books.accounts.get(id) : undefined;
+  const [old] = useState(id ? books.accounts.get(id) : undefined);
   const [kind, setKind] = useState<AccountKind>(old?.kind ?? first);
   const [note, setNote] = useState<NoteColour>(() => {
     const used = [...books.accounts.values()].map((a) => a.note);
@@ -65,7 +65,7 @@ export function AccountSheet({ id, kind: first = 'bank', onClose }: { id?: strin
 
   const ask = kind === 'person' ? 'How much, before today' : owes(kind) ? 'You owe now' : 'Balance now';
   return (
-    <Sheet title={old ? `Edit ${old.name}` : kind === 'person' ? 'Add a person' : 'Add an account'} onClose={onClose}>
+    <SubPage title={old ? `Edit ${old.name}` : kind === 'person' ? 'Add a person' : 'Add an account'} onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e: FormEvent<HTMLFormElement>) => {
@@ -141,6 +141,6 @@ export function AccountSheet({ id, kind: first = 'bank', onClose }: { id?: strin
             </Button>
           ))}
       </form>
-    </Sheet>
+    </SubPage>
   );
 }

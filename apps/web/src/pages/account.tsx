@@ -2,21 +2,19 @@ import { balances, cardBill, checkpointGaps, pending } from '@kosh/core';
 import { Link, Navigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { AccountSheet } from '../components/AccountSheet';
 import { EntryList } from '../components/EntryList';
-import { MatchSheet } from '../components/MatchSheet';
 import { Money } from '../components/Money';
 import { Note } from '../components/Note';
-import { Button, Page } from '../components/ui';
+import { Button, ButtonLink, Page } from '../components/ui';
 import { useOpen } from '../lib/books';
-import { entrySheet } from '../lib/ui-state';
+import { useAddPayment } from '../lib/nav';
 import { dayName, kindNames, sorted, today } from '../lib/words';
 
 const PAGE = 60;
 export function AccountPage() {
   const { id } = useParams({ from: '/inside/accounts/$id' });
   const { books, ready, problem } = useOpen();
-  const [sheet, setSheet] = useState<'edit' | 'match' | null>(null);
+  const add = useAddPayment();
   const [limit, setLimit] = useState(PAGE);
   const entries = useMemo(() => sorted(books).filter(([, g]) => g.lines.some((l) => l.from === id || l.to === id)), [books, id]);
   const account = books.accounts.get(id);
@@ -33,7 +31,7 @@ export function AccountPage() {
   const label = person ? (paise > 0 ? 'Owes you' : paise < 0 ? 'You owe' : 'Settled') : owing ? 'You owe' : account.kind === 'card' ? 'Paid ahead' : 'Balance';
   const home = person ? '/people' : '/accounts';
   const settle = () =>
-    entrySheet.set({ start: paise > 0 ? { type: 'move', account: id, to: '', paise } : { type: 'move', to: id, paise: -paise } });
+    add({ start: paise > 0 ? { type: 'move', account: id, to: '', paise } : { type: 'move', to: id, paise: -paise } });
 
   return (
     <Page
@@ -93,18 +91,23 @@ export function AccountPage() {
             {paise > 0 ? 'They paid me' : 'I paid them'}
           </Button>
         ) : bill?.duePaise ? (
-          <Button onClick={() => entrySheet.set({ start: { type: 'move', to: id, paise: bill.duePaise } })}>Pay the bill</Button>
+          <Button onClick={() => add({ start: { type: 'move', to: id, paise: bill.duePaise } })}>Pay the bill</Button>
         ) : (
-          <Button onClick={() => entrySheet.set({ start: { account: id } })}>Add a payment</Button>
+          <Button onClick={() => add({ start: { account: id } })}>Add a payment</Button>
         )}
         {!person && (
-          <Button look="quiet" onClick={() => setSheet('match')}>
+          <ButtonLink look="quiet" to="/accounts/$id/match" params={{ id }}>
             {account.kind === 'cash' ? 'Count cash' : 'Match balance'}
-          </Button>
+          </ButtonLink>
         )}
-        <Button look="quiet" onClick={() => setSheet('edit')}>
+        {['bank', 'card', 'wallet'].includes(account.kind) && (
+          <ButtonLink look="quiet" to="/accounts/$id/import" params={{ id }}>
+            Add a statement
+          </ButtonLink>
+        )}
+        <ButtonLink look="quiet" to="/accounts/$id/edit" params={{ id }}>
           Edit
-        </Button>
+        </ButtonLink>
       </div>
       {entries.length ? <EntryList entries={entries.slice(0, limit)} books={books} account={id} /> : <p className="text-muted">No payments here yet.</p>}
       {entries.length > limit && (
@@ -112,8 +115,6 @@ export function AccountPage() {
           Show more
         </Button>
       )}
-      {sheet === 'edit' && <AccountSheet id={id} onClose={() => setSheet(null)} />}
-      {sheet === 'match' && <MatchSheet id={id} onClose={() => setSheet(null)} />}
     </Page>
   );
 }

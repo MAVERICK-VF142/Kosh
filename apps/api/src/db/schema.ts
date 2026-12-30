@@ -11,6 +11,10 @@ export const users = sqliteTable('users', {
   /** Lets someone back in without the admin. Hashed; null until one is made. */
   recoveryHash: text('recovery_hash'),
   adminResetAt: time('admin_reset_at'),
+  /** The key shared with the person's authenticator app. Null when they don't use one. */
+  totpSecret: text('totp_secret'),
+  /** The half minute of the last code used, so each code works once. */
+  totpStep: integer('totp_step'),
   blockedAt: time('blocked_at'),
   createdAt: time('created_at').notNull(),
 });
@@ -55,7 +59,7 @@ export const records = sqliteTable(
   {
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     id: text('id').notNull(),
-    kind: text('kind', { enum: ['account', 'category', 'group', 'checkpoint'] }).notNull(),
+    kind: text('kind', { enum: ['account', 'category', 'group', 'checkpoint', 'savedCard'] }).notNull(),
     version: integer('version').notNull(),
     seq: integer('seq').notNull(),
     body: text('body', { mode: 'json' }),
@@ -63,7 +67,7 @@ export const records = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.id] }), uniqueIndex('records_seq').on(t.userId, t.seq)],
 );
 
-/** Every version there ever was. Only ever added to. */
+/** Every version there ever was. Only ever added to, except saved cards, which keep only the latest. */
 export const revisions = sqliteTable(
   'revisions',
   {
