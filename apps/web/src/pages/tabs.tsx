@@ -6,7 +6,7 @@ import { EntryList } from '../components/EntryList';
 import { Money } from '../components/Money';
 import { Blank, noteColours } from '../components/Note';
 import { Button, ButtonLink, Field, Page } from '../components/ui';
-import { useOpen } from '../lib/books';
+import { useOpen, which } from '../lib/books';
 import { hidden } from '../lib/ui-state';
 import { describe, monthName, sorted, today } from '../lib/words';
 
@@ -226,14 +226,14 @@ export function Accounts() {
             </p>
           </>
         )}
-        <Link to="/cards" className="mt-8 flex min-h-16 items-center gap-4 rounded-sheet bg-surface px-5 py-2">
+        {which.get() === 'mine' && <Link to="/cards" className="mt-8 flex min-h-16 items-center gap-4 rounded-sheet bg-surface px-5 py-2">
           <CreditCard aria-hidden="true" className="shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">Saved cards</span>
             <span className="block text-sm text-muted">{books.savedCards.size ? `${books.savedCards.size} locked with your card password` : 'Keep your card numbers here, locked'}</span>
           </span>
           <ChevronRight aria-hidden="true" className="shrink-0" />
-        </Link>
+        </Link>}
       </Ready>
     </Page>
   );

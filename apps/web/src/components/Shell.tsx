@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { House, Landmark, Plus, ReceiptIndianRupee, UsersRound } from 'lucide-react';
 import { useEffect, type CSSProperties } from 'react';
-import { openBooks, startAgain, useOpen } from '../lib/books';
+import { lookAt, openBooks, openFamily, startAgain, useMine, useOpen, which } from '../lib/books';
 import { isApp } from '../lib/api';
 import { useSignedIn } from '../lib/session';
 import { planFor } from '../lib/capture';
@@ -20,7 +20,7 @@ const tabs = [
   { to: '/accounts', label: 'Accounts', Icon: Landmark },
 ] as const;
 
-const browsing = /^\/(activity|people|settings|safe|budgets|(cards|repeats)(\/[\da-f-]{36})?|accounts(\/[\da-f-]{36})?|entries\/[\da-f-]{36})?$/;
+const browsing = /^\/(activity|people|settings|safe|budgets|family|(cards|repeats)(\/[\da-f-]{36})?|accounts(\/[\da-f-]{36})?|entries\/[\da-f-]{36})?$/;
 
 /** Says so when changes can't reach the server, so nobody closes the page thinking they did. */
 function Waiting() {
@@ -56,7 +56,7 @@ function useArrivals(path: string) {
 /** Keeps the phone's reminders up to date, and opens the page of one that was tapped. */
 function useReminders() {
   const go = useNavigate();
-  const { books, ready } = useOpen();
+  const { books, ready } = useMine();
   const on = remindOn.use();
   const page = tapped.use();
   useEffect(() => {
@@ -65,6 +65,7 @@ function useReminders() {
   useEffect(() => {
     if (!page) return;
     tapped.set(null);
+    lookAt('mine'); // reminders are only about the person's own book
     void go({ to: page.to, params: { id: page.id } });
   }, [page, go]);
 }
@@ -81,10 +82,39 @@ function Stuck() {
   );
 }
 
+/** Home chooses the book. Every other page says when it's the family's, so nothing private is put there by mistake. */
+function WhichBook({ name, choose }: { name: string; choose: boolean }) {
+  const now = which.use();
+  if (!choose)
+    return now === 'family' ? (
+      <p className="mb-4 inline-flex max-w-full items-center gap-2 rounded-full bg-action px-4 py-1.5 text-sm font-semibold text-on-action">
+        <UsersRound aria-hidden="true" size={16} className="shrink-0" />
+        <span className="truncate">Family book: {name}</span>
+      </p>
+    ) : null;
+  return (
+    <fieldset className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-surface p-1">
+      <legend className="sr-only">Book</legend>
+      {(['mine', 'family'] as const).map((w) => (
+        <label
+          key={w}
+          className="flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full px-4 font-semibold text-muted has-checked:bg-action has-checked:text-on-action has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
+        >
+          <input type="radio" name="book" className="sr-only" checked={now === w} onChange={() => lookAt(w)} />
+          {w === 'family' && <UsersRound aria-hidden="true" size={18} className="shrink-0" />}
+          <span className="truncate">{w === 'mine' ? 'Mine' : name}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function Shell() {
   const { stuck } = useOpen();
-  const me = useSignedIn().id;
+  const { id: me, family } = useSignedIn();
+  const familyId = family?.id ?? null;
   useEffect(() => openBooks(me), [me]);
+  useEffect(() => openFamily(me, familyId), [me, familyId]);
   const path = useLocation({ select: (l) => l.pathname });
   useArrivals(path);
   useReminders();
@@ -101,6 +131,7 @@ export function Shell() {
   return (
     <div className="lg:pl-60">
       <main className={`mx-auto max-w-xl px-5 pt-[calc(1rem+var(--top))] ${tabbed ? 'pb-[calc(8rem+var(--bottom))]' : 'pb-[calc(1.5rem+var(--bottom))]'} lg:pt-12 lg:pb-12`}>
+        {family && <WhichBook name={family.name} choose={path === '/'} />}
         <Waiting />
         {stuck ? <Stuck /> : <Outlet />}
       </main>

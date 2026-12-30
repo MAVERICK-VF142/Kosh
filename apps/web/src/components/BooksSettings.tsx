@@ -75,7 +75,7 @@ export function BooksSettings() {
         <Section title="Reminders">
           <Problem error={changeReminders.error} />
           <ul>
-            <Row title={reminding ? 'On' : 'Off'} detail="Repeats and card bills, at 9 in the morning">
+            <Row title={reminding ? 'On' : 'Off'} detail="From your own book, around 9 in the morning">
               <RowButton label={reminding ? 'Turn off' : 'Turn on'} about="reminders" disabled={changeReminders.isPending} onClick={() => changeReminders.mutate(!reminding)} />
             </Row>
           </ul>

@@ -3,14 +3,21 @@ import type { Disk } from '@kosh/core';
 import { sqlDisk } from './disk';
 
 /**
- * The phone's own copy: one encrypted database per person. The random key is made on this phone and
+ * The phone's own copy: one encrypted database for each book of a person. The random key is made on this phone and
  * kept sealed by Android Keystore, so a copied file is useless.
  */
 const sqlite = new SQLiteConnection(CapacitorSQLite);
-const nameOf = (userId: string) => `kosh_${userId.replaceAll('-', '')}`;
+const nameOf = (copy: string) => `kosh_${copy.replaceAll('-', '')}`;
 
-export async function openDisk(userId: string): Promise<Disk> {
-  const name = nameOf(userId);
+let last: Promise<unknown> = Promise.resolve();
+/** One at a time. Two at once on a new phone would each make a key, and the first book could never be opened again. */
+export function openDisk(copy: string): Promise<Disk> {
+  const next = last.then(() => openOne(copy));
+  last = next.catch(() => undefined);
+  return next;
+}
+async function openOne(copy: string): Promise<Disk> {
+  const name = nameOf(copy);
   if (!(await sqlite.isSecretStored()).result) {
     const key = crypto.getRandomValues(new Uint8Array(32));
     await sqlite.setEncryptionSecret(Array.from(key, (b) => b.toString(16).padStart(2, '0')).join(''));
@@ -27,9 +34,14 @@ export async function openDisk(userId: string): Promise<Disk> {
   });
 }
 
-/** Removes a person's copy from this phone. */
-export async function wipeDisk(userId: string) {
-  const name = nameOf(userId);
+/** Removes one copy from this phone. */
+export function wipeDisk(copy: string): Promise<void> {
+  const next = last.then(() => wipeOne(copy));
+  last = next.catch(() => undefined);
+  return next;
+}
+async function wipeOne(copy: string) {
+  const name = nameOf(copy);
   if ((await sqlite.isConnection(name, false)).result) await sqlite.closeConnection(name, false);
   if (!(await sqlite.isDatabase(name)).result) return;
   const db = await sqlite.createConnection(name, true, 'secret', 1, false);
