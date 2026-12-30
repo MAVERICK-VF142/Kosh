@@ -13,6 +13,7 @@ import { queries, SignedInAs, startAs, useMe } from './lib/session';
 import { Join, Recover, Reset, SignIn } from './pages/entry';
 import { CardPage, CardPasswordPage, CardsPage, EditCardPage, NewCardPage } from './pages/cards';
 import * as forms from './pages/forms';
+import { BudgetPage, BudgetsPage, SafePage } from './pages/plan';
 import { RepeatPage, RepeatsPage } from './pages/repeats';
 import { Settings } from './pages/settings';
 import { AccountPage } from './pages/account';
@@ -87,6 +88,9 @@ const router = createRouter({
         createRoute({ getParentRoute: () => books, path: '/accounts/$id/import', component: forms.ImportPage }),
         createRoute({ getParentRoute: () => books, path: '/settings/categories/new', component: forms.NewCategoryPage }),
         createRoute({ getParentRoute: () => books, path: '/settings/categories/$id', component: forms.EditCategoryPage }),
+        createRoute({ getParentRoute: () => books, path: '/safe', component: SafePage }),
+        createRoute({ getParentRoute: () => books, path: '/budgets', component: BudgetsPage }),
+        createRoute({ getParentRoute: () => books, path: '/budgets/$id', component: BudgetPage }),
         createRoute({ getParentRoute: () => books, path: '/repeats', component: RepeatsPage }),
         createRoute({ getParentRoute: () => books, path: '/repeats/$id', component: RepeatPage }),
         createRoute({ getParentRoute: () => books, path: '/cards', component: CardsPage }),

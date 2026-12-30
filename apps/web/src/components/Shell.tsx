@@ -20,7 +20,7 @@ const tabs = [
   { to: '/accounts', label: 'Accounts', Icon: Landmark },
 ] as const;
 
-const browsing = /^\/(activity|people|settings|(cards|repeats)(\/[\da-f-]{36})?|accounts(\/[\da-f-]{36})?|entries\/[\da-f-]{36})?$/;
+const browsing = /^\/(activity|people|settings|safe|budgets|(cards|repeats)(\/[\da-f-]{36})?|accounts(\/[\da-f-]{36})?|entries\/[\da-f-]{36})?$/;
 
 /** Says so when changes can't reach the server, so nobody closes the page thinking they did. */
 function Waiting() {

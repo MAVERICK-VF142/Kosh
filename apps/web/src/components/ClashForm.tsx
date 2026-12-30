@@ -1,4 +1,4 @@
-import type { Books, Clash, Group } from '@kosh/core';
+import { categoryOf, type Books, type Clash, type Group } from '@kosh/core';
 import { useMutation } from '@tanstack/react-query';
 import { settle, useBooks } from '../lib/books';
 import { dayName, describe } from '../lib/words';
@@ -21,7 +21,7 @@ function Side({ title, clash, body, books }: { title: string; clash: Clash; body
           </p>
         </>
       )}
-      {body && !d && <p className="font-semibold">{'name' in body ? body.name : 'every' in body ? `${body.payee || 'A repeating payment'}, next ${dayName(body.nextOn)}` : 'A matched balance'}</p>}
+      {body && !d && <p className="font-semibold">{'name' in body ? body.name : 'every' in body ? `${body.payee || 'A repeating payment'}, next ${dayName(body.nextOn)}` : 'category' in body ? `Budget for ${categoryOf(books, body.category)?.name ?? 'a category'}` : 'A matched balance'}</p>}
     </section>
   );
 }

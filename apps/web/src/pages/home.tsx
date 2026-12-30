@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { useOpen } from '../lib/books';
 import { arrived, inbox } from '../lib/inbox';
 import { queries, useSignedIn } from '../lib/session';
+import { Budgets, SafeLine } from './plan';
 import { ComingUp } from './repeats';
 import { hidden, setHidden } from '../lib/ui-state';
 import { dayName, monthName, sorted, today } from '../lib/words';
@@ -160,6 +161,7 @@ export function Home() {
               </span>
             </p>
           </section>
+          <SafeLine books={books} />
           {bills.length > 0 && (
             <ul className="divide-y divide-line rounded-sheet bg-surface px-5 py-1">
               {bills.map((b) => (
@@ -179,6 +181,7 @@ export function Home() {
           )}
           <Wallet books={books} now={now} />
           <ComingUp books={books} />
+          <Budgets books={books} />
           {recent.length > 0 && (
             <section>
               <div className="mb-3 flex items-center justify-between">
