@@ -16,3 +16,4 @@ export * from './card';
 export * from './repeat';
 export * from './safe';
 export * from './budget';
+export * from './family';

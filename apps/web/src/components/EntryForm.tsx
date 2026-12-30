@@ -7,10 +7,11 @@ import { Plus, X } from 'lucide-react';
 import { Link, Navigate } from '@tanstack/react-router';
 import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
-import { bookPath, commit, useBooks } from '../lib/books';
+import { bookPath, commit, commitBoth, useBooks } from '../lib/books';
 import type { Capture } from '../lib/capture';
 import { fromGroup, toLines, type Form, type FormStart } from '../lib/form';
 import { done, take } from '../lib/inbox';
+import { unshare, useShare } from '../lib/share';
 import { draft, toast, type Draft } from '../lib/ui-state';
 import { dayName, describe, sorted, today } from '../lib/words';
 import { AccountSelect, AmountField, Choices, Select } from './controls';
@@ -133,6 +134,14 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
   const [more, setMore] = useState(Boolean((id || capture || repeat) && (form.payee || form.note || form.pending)));
   const [every, setEvery] = useState<Repeat['every'] | ''>('');
   const [sure, setSure] = useState<string | null>(null);
+  const family = useShare();
+  const [shared, setShared] = useState(() => {
+    if (!family) return false;
+    if (id) return family.has(id);
+    // Next month's rent is for the family again if the last one was.
+    const again = repeat && books.repeats.get(repeat.id);
+    return Boolean(again && [...books.groups].some(([k, g]) => family.has(k) && g.payee === again.payee && g.lines[0]!.category === again.lines[0]!.category));
+  });
   const set = (change: Partial<Form>) => {
     setForm((f) => ({ ...f, ...change }));
     setSure(null);
@@ -164,6 +173,8 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
         refundOf: before?.refundOf ?? null,
         lines: toLines(full),
       };
+      const forFamily = Boolean(family && shared && full.type === 'out');
+      if (forFamily && !family!.can(group)) throw new Error("Every part of this is someone else's, so there's nothing for the family book.");
       const settled = disturbs(books, before ?? null, group)[0]?.[1];
       const twin = before ? null : findTwin(books, group);
       // All of them at once: agreeing to one must not hide another.
@@ -199,12 +210,19 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
       const own = group.lines.length && seen ? (seen.direction === 'out' ? full.account : full.type === 'in' ? full.account : full.to) : '';
       const a = books.accounts.get(own);
       const learn = a && ['bank', 'card', 'wallet'].includes(a.kind) && !a.digits && seen?.digits ? [{ kind: 'account' as const, id: own, body: { ...a, digits: seen.digits } }] : [];
-      await commit({ kind: 'group', id: key, body: group }, ...learn, ...more);
+      const copied = family ? family.changes(key, forFamily ? group : null) : [];
+      const back = unshare(copied);
+      const all: Change[] = [{ kind: 'group', id: key, body: group }, ...learn, ...more];
+      if (copied.length) await commitBoth(all, copied);
+      else await commit(...all);
       if (capture) done(capture.id);
       const now = was + (group.status === 'posted' ? change(group, account) : 0) - (before?.status === 'posted' ? change(before, account) : 0);
       toast.set({
         text: `Saved. ${books.accounts.get(account)?.name}: ${formatPaise(now)}`,
-        undo: () => commit({ kind: 'group', id: key, body: before ?? null }, ...less),
+        undo: () => {
+          const undo: Change[] = [{ kind: 'group', id: key, body: before ?? null }, ...less];
+          return copied.length ? commitBoth(undo, back) : commit(...undo);
+        },
       });
       onClose();
       return true;
@@ -281,6 +299,16 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
               )}
             </div>
           </fieldset>
+        )}
+
+        {family && form.type === 'out' && (
+          <label className="flex min-h-16 cursor-pointer items-center gap-4 rounded-control bg-surface px-5 py-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+            <input type="checkbox" className="size-6 shrink-0 accent-action" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+            <span className="min-w-0">
+              <span className="block font-semibold">Paid for the family</span>
+              <span className="block text-sm text-muted">Also shows in {family.name}, as paid by you. Not your account or note.</span>
+            </span>
+          </label>
         )}
 
         {more ? (
@@ -383,14 +411,27 @@ export function Payment({ id, onClose }: { id: string; onClose: () => void }) {
   const books = useBooks();
   const [history, setHistory] = useState(false);
   const [sure, setSure] = useState(false);
+  const family = useShare();
+  const copied = family?.has(id) ?? false;
   const live = books.groups.get(id);
   const [first] = useState(live);
   const act = useMutation({
     mutationFn: async (body: Group | null) => {
       const before = live!;
-      await commit({ kind: 'group', id, body });
-      toast.set({ text: body ? 'Saved' : 'Deleted', undo: () => commit({ kind: 'group', id, body: before }) });
+      const both = copied ? family!.changes(id, body) : [];
+      const back = unshare(both);
+      if (both.length) await commitBoth([{ kind: 'group', id, body }], both);
+      else await commit({ kind: 'group', id, body });
+      toast.set({ text: body ? 'Saved' : 'Deleted', undo: () => (both.length ? commitBoth([{ kind: 'group', id, body: before }], back) : commit({ kind: 'group', id, body: before })) });
       onClose();
+    },
+  });
+  const share = useMutation({
+    mutationFn: async () => {
+      const both = family!.changes(id, copied ? null : live!);
+      const back = unshare(both);
+      await commitBoth([], both);
+      toast.set({ text: copied ? `Taken out of ${family!.name}` : `Added to ${family!.name}`, undo: () => commitBoth([], back) });
     },
   });
   // Deleted here: it stays on screen until the page has left.
@@ -423,6 +464,7 @@ export function Payment({ id, onClose }: { id: string; onClose: () => void }) {
               <Money paise={refunded} /> refunded
             </p>
           )}
+          {copied && <p className="mt-3 font-semibold">Paid for the family. Also in {family!.name}.</p>}
           {group.refs.length > 0 && <p className="mt-3 text-sm text-muted">Reference {group.refs.join(', ')}</p>}
         </div>
         {group.lines.length > 1 && (
@@ -436,11 +478,11 @@ export function Payment({ id, onClose }: { id: string; onClose: () => void }) {
           </ul>
         )}
         {history && <History id={id} />}
-        <Problem error={act.error} />
+        <Problem error={act.error ?? share.error} />
         {sure ? (
           <div className="space-y-3">
             <p className="font-semibold">
-              Delete this payment?
+              Delete this payment?{copied && ` It goes from ${family!.name} too.`}
               {settled && ` ${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}, and this changes that.`}
             </p>
             <div className="grid grid-cols-2 gap-3">
@@ -473,6 +515,11 @@ export function Payment({ id, onClose }: { id: string; onClose: () => void }) {
               <ButtonLink look="quiet" to="/entries/$id/refund" params={{ id }}>
                 Refund
               </ButtonLink>
+            )}
+            {family && (copied || (d.kind === 'out' && group.status !== 'void' && family.can(group))) && (
+              <Button look="quiet" className="col-span-2" busy={share.isPending} onClick={() => share.mutate()}>
+                {copied ? `Take out of ${family.name}` : 'Paid for the family'}
+              </Button>
             )}
             <Button look="quiet" aria-expanded={history} onClick={() => setHistory(!history)}>
               Changes
@@ -507,6 +554,7 @@ function Refund({ id, group, onClose }: { id: string; group: Group; onClose: () 
   const [on, setOn] = useState(today());
   const [account, setAccount] = useState(own.from!);
   const [sure, setSure] = useState(false);
+  const family = useShare();
   const save = useMutation({
     mutationFn: async () => {
       const paise = parseRupees(amount);
@@ -514,8 +562,12 @@ function Refund({ id, group, onClose }: { id: string; group: Group; onClose: () 
       if (paise > left && !sure) return setSure(true);
       const key = newId();
       const lines = [{ from: null, to: account, paise, category: own.category, adjustment: false }];
-      await commit({ kind: 'group', id: key, body: { on, at: null, payee: group.payee ? `Refund from ${group.payee}`.slice(0, 120) : 'Refund', note: '', status: 'posted', refs: [], refundOf: id, lines } });
-      toast.set({ text: 'Saved', undo: () => commit({ kind: 'group', id: key, body: null }) });
+      const body: Group = { on, at: null, payee: group.payee ? `Refund from ${group.payee}`.slice(0, 120) : 'Refund', note: '', status: 'posted', refs: [], refundOf: id, lines };
+      const both = family?.has(id) ? family.changes(key, body) : [];
+      const back = unshare(both);
+      if (both.length) await commitBoth([{ kind: 'group', id: key, body }], both);
+      else await commit({ kind: 'group', id: key, body });
+      toast.set({ text: 'Saved', undo: () => (both.length ? commitBoth([{ kind: 'group', id: key, body: null }], back) : commit({ kind: 'group', id: key, body: null })) });
       onClose();
     },
   });

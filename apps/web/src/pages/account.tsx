@@ -6,7 +6,7 @@ import { EntryList } from '../components/EntryList';
 import { Money } from '../components/Money';
 import { Note } from '../components/Note';
 import { Button, ButtonLink, Page } from '../components/ui';
-import { useOpen } from '../lib/books';
+import { useOpen, which } from '../lib/books';
 import { useAddPayment } from '../lib/nav';
 import { dayName, kindNames, sorted, today } from '../lib/words';
 
@@ -14,6 +14,7 @@ const PAGE = 60;
 export function AccountPage() {
   const { id } = useParams({ from: '/inside/accounts/$id' });
   const { books, ready, problem } = useOpen();
+  const ours = which.use() === 'family';
   const add = useAddPayment();
   const [limit, setLimit] = useState(PAGE);
   const entries = useMemo(() => sorted(books).filter(([, g]) => g.lines.some((l) => l.from === id || l.to === id)), [books, id]);
@@ -28,7 +29,7 @@ export function AccountPage() {
   const [lastId, last] = [...books.checkpoints].filter(([, c]) => c.account === id).sort(([, a], [, b]) => (a.on < b.on ? 1 : -1))[0] ?? [];
   const gap = lastId ? (checkpointGaps(books).get(lastId) ?? 0) : 0;
   const owing = paise < 0 && account.kind !== 'bank' && account.kind !== 'cash' && account.kind !== 'wallet';
-  const label = person ? (paise > 0 ? 'Owes you' : paise < 0 ? 'You owe' : 'Settled') : owing ? 'You owe' : account.kind === 'card' ? 'Paid ahead' : 'Balance';
+  const label = person ? (paise > 0 ? (ours ? 'Owes the family' : 'Owes you') : paise < 0 ? (ours ? 'The family owes' : 'You owe') : 'Settled') : owing ? 'You owe' : account.kind === 'card' ? 'Paid ahead' : 'Balance';
   const home = person ? '/people' : '/accounts';
   const settle = () =>
     add({ start: paise > 0 ? { type: 'move', account: id, to: '', paise } : { type: 'move', to: id, paise: -paise } });
@@ -88,7 +89,7 @@ export function AccountPage() {
       <div className="mb-8 grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:col-span-2">
         {person ? (
           <Button disabled={paise === 0} onClick={settle}>
-            {paise > 0 ? 'They paid me' : 'I paid them'}
+            {paise > 0 ? (ours ? 'They paid back' : 'They paid me') : ours ? 'Pay them back' : 'I paid them'}
           </Button>
         ) : bill?.duePaise ? (
           <Button onClick={() => add({ start: { type: 'move', to: id, paise: bill.duePaise } })}>Pay the bill</Button>

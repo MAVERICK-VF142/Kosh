@@ -52,6 +52,7 @@ export function useOpen(): Open {
   return which.use() === 'mine' ? mine : family;
 }
 export const useMine = shelves.mine.view.use;
+export const useFamilyBook = shelves.family.view.use;
 export const useBooks = () => useOpen().books;
 /** Where the server keeps the book on screen. */
 export const bookPath = () => current().path;
@@ -153,6 +154,26 @@ export async function commit(...changes: Change[]) {
   if (s === shelves.family && changes.some((c) => c.kind === 'savedCard')) throw new Error('Saved cards are private. Choose your own book on Home first.');
   await open().commit(changes);
   void syncOne(s);
+}
+/** One payment in both books. Both or neither. */
+export async function commitBoth(own: Change[], shared: Change[]) {
+  const { mine, family } = shelves;
+  if (!mine.replica || (shared.length && !family.replica)) throw new Error('Kosh is still opening. Try again in a moment.');
+  const back = undoing('mine', own);
+  await mine.replica.commit(own);
+  try {
+    if (shared.length) await family.replica!.commit(shared);
+  } catch (err) {
+    await mine.replica.commit(back);
+    throw err;
+  }
+  void syncNow();
+}
+/** The changes that put things back as they are now. */
+export function undoing(book: Which, changes: Change[]): Change[] {
+  const b = shelves[book].view.get().books;
+  const maps = { account: b.accounts, category: b.categories, group: b.groups, checkpoint: b.checkpoints, savedCard: b.savedCards, repeat: b.repeats, budget: b.budgets };
+  return changes.map(({ kind, id }) => ({ kind, id, body: maps[kind].get(id) ?? null }) as Change).reverse();
 }
 export async function settle(clash: Clash, keep: 'mine' | 'theirs' | 'both') {
   const s = current();
