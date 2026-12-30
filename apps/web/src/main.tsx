@@ -5,8 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { Shell } from './components/Shell';
 import { Button, Problem } from './components/ui';
 import { restore } from './lib/api';
+import './lib/theme';
 import { queries, useMe } from './lib/session';
-import { Join, Reset, SignIn } from './pages/entry';
+import { Join, Recover, Reset, SignIn } from './pages/entry';
 import { Settings } from './pages/settings';
 import { Accounts, Activity, Home, People } from './pages/tabs';
 import './styles.css';
@@ -44,9 +45,11 @@ const router = createRouter({
     ]),
     createRoute({ getParentRoute: () => root, path: '/sign-in', component: SignedOutOnly }),
     createRoute({ getParentRoute: () => root, path: '/join', component: Join }),
+    createRoute({ getParentRoute: () => root, path: '/recover', component: Recover }),
     createRoute({ getParentRoute: () => root, path: '/reset', component: Reset }),
   ]),
   scrollRestoration: true,
+  defaultViewTransition: true,
 });
 declare module '@tanstack/react-router' {
   interface Register {

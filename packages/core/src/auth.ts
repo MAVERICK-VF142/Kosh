@@ -8,7 +8,7 @@ const strong = (v: { password: string; email?: string }, ctx: z.RefinementCtx) =
   if (message) ctx.addIssue({ code: 'custom', path: ['password'], message });
 };
 const deviceName = z.string().trim().min(1).max(80);
-const code = z.string().min(20).max(100);
+const code = z.string().regex(/^[\w-]{20,100}$/, 'That link is incomplete. Copy the whole link and open it again.');
 
 export const loginBody = z.object({ email, password: z.string().min(1, 'Enter your password').max(200), deviceName });
 const person = { email, name: z.string().trim().min(1, 'Enter your name').max(80), password: newPassword };

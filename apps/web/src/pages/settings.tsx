@@ -1,11 +1,13 @@
-import type { CodeLink, Device, Me, ServerUser } from '@kosh/core';
+import type { CodeLink, Device, Me, RecoveryCode as Code, ServerUser } from '@kosh/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { CopyButton, RecoveryCode } from '../components/RecoveryCode';
 import { Button, Field, Page, Problem, Sheet } from '../components/ui';
 import { api, getServer, isApp } from '../lib/api';
 import { queries, signedOut, useMe } from '../lib/session';
+import { setTheme, useTheme } from '../lib/theme';
 
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -60,23 +62,11 @@ interface Shared extends CodeLink {
 
 function LinkSheet({ link, onClose }: { link: Shared; onClose: () => void }) {
   const url = `${getServer()}/${link.path}#${link.code}`;
-  const [copied, setCopied] = useState(false);
-  const copy = useMutation({
-    mutationFn: async () => {
-      await navigator.clipboard.writeText(url).catch(() => {
-        throw new Error("Couldn't copy. Press and hold the link to copy it.");
-      });
-      setCopied(true);
-    },
-  });
   return (
     <Sheet title={link.path === 'join' ? 'Invite link' : `Reset link for ${link.who}`} onClose={onClose}>
       <p className="mb-4 text-muted">Send this privately. It works once, until {day.format(link.expiresAt)}, and won't be shown again.</p>
       <p className="mb-5 rounded-control border border-line p-4 break-all select-all">{url}</p>
-      <Problem error={copy.error} />
-      <Button className="w-full" onClick={() => copy.mutate()}>
-        <span aria-live="polite">{copied ? 'Copied' : 'Copy link'}</span>
-      </Button>
+      <CopyButton text={url} label="Copy link" />
     </Sheet>
   );
 }
@@ -115,7 +105,7 @@ function ServerPeople({ me }: { me: Me }) {
       <Button look="quiet" className="my-3 w-full" busy={invite.isPending} onClick={() => invite.mutate()}>
         Invite someone
       </Button>
-      <p className="mb-3 text-sm text-muted">You can't see anyone else's money in Kosh, and they can't see yours.</p>
+      <p className="mb-3 text-sm text-muted">Kosh never shows people each other's money. But because you run this server, you could reach its data or reset a password, so only invite people who trust you. They're told when you reset theirs.</p>
       {link && <LinkSheet link={link} onClose={() => setLink(null)} />}
     </Section>
   );
@@ -125,7 +115,7 @@ const field = (e: FormEvent<HTMLFormElement>, name: string) => String(new FormDa
 
 function ChangePassword({ onClose }: { onClose: () => void }) {
   const save = useMutation({
-    mutationFn: (v: { current: string; next: string }) => api('POST', '/auth/password', v),
+    mutationFn: (v: { current: string; password: string }) => api('POST', '/auth/password', v),
     onSuccess: () => {
       void queries.invalidateQueries({ queryKey: ['devices'] });
       onClose();
@@ -137,17 +127,63 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ current: field(e, 'current'), next: field(e, 'next') });
+          save.mutate({ current: field(e, 'current'), password: field(e, 'password') });
         }}
       >
         <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
-        <Field label="New password" name="next" type="password" autoComplete="new-password" minLength={10} hint="At least 10 characters. Your other devices will be signed out." required />
+        <Field label="New password" name="password" type="password" autoComplete="new-password" minLength={10} hint="At least 10 characters. Your other devices will be signed out." required />
         <Problem error={save.error} />
         <Button type="submit" className="w-full" busy={save.isPending}>
           Save password
         </Button>
       </form>
     </Sheet>
+  );
+}
+
+function NewRecoveryCode({ onClose }: { onClose: () => void }) {
+  const make = useMutation({ mutationFn: (password: string) => api<Code>('POST', '/auth/recovery-code', { password }) });
+  return (
+    <Sheet title="New recovery code" onClose={onClose}>
+      {make.data ? (
+        <RecoveryCode code={make.data.recoveryCode} done="I've saved it" onDone={onClose} />
+      ) : (
+        <form
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            make.mutate(field(e, 'password'));
+          }}
+        >
+          <p className="text-muted">It gets you back in if you forget your password. Your old code stops working.</p>
+          <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+          <Problem error={make.error} />
+          <Button type="submit" className="w-full" busy={make.isPending}>
+            Make a new code
+          </Button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+function Appearance() {
+  const theme = useTheme();
+  return (
+    <Section title="Look">
+      <fieldset className="grid grid-cols-2 gap-1 py-2">
+        <legend className="sr-only">Look</legend>
+        {(['dark', 'light'] as const).map((t) => (
+          <label
+            key={t}
+            className="flex min-h-12 cursor-pointer items-center justify-center rounded-control font-semibold text-muted has-checked:bg-action has-checked:text-on-action has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
+          >
+            <input type="radio" name="theme" className="sr-only" checked={theme === t} onChange={() => setTheme(t)} />
+            {t === 'dark' ? 'UV light' : 'Daylight'}
+          </label>
+        ))}
+      </fieldset>
+    </Section>
   );
 }
 
@@ -178,13 +214,13 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
 
 export function Settings() {
   const me = useMe().data!;
-  const [sheet, setSheet] = useState<'password' | 'delete' | null>(null);
+  const [sheet, setSheet] = useState<'password' | 'recovery' | 'delete' | null>(null);
   const logout = useMutation({ mutationFn: () => api('POST', '/auth/logout'), onSuccess: signedOut });
   return (
     <Page
       title="Settings"
-      action={
-        <Link to="/" aria-label="Back to Home" className="order-first grid size-12 place-items-center rounded-full bg-surface">
+      back={
+        <Link to="/" aria-label="Back to Home" className="grid size-12 shrink-0 place-items-center rounded-full bg-surface">
           <ArrowLeft aria-hidden="true" />
         </Link>
       }
@@ -195,9 +231,13 @@ export function Settings() {
           <Row title="Password">
             <RowButton label="Change" about="password" onClick={() => setSheet('password')} />
           </Row>
+          <Row title="Recovery code">
+            <RowButton label="Replace" about="recovery code" onClick={() => setSheet('recovery')} />
+          </Row>
           {isApp && <Row title="Server" detail={getServer() ?? ''} />}
         </ul>
       </Section>
+      <Appearance />
       <Devices />
       {me.role === 'admin' && <ServerPeople me={me} />}
       <Problem error={logout.error} />
@@ -210,6 +250,7 @@ export function Settings() {
         </Button>
       </div>
       {sheet === 'password' && <ChangePassword onClose={() => setSheet(null)} />}
+      {sheet === 'recovery' && <NewRecoveryCode onClose={() => setSheet(null)} />}
       {sheet === 'delete' && <DeleteAccount onClose={() => setSheet(null)} />}
     </Page>
   );

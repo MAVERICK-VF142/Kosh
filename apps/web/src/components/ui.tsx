@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttr
 
 const looks = {
   main: 'bg-action text-on-action',
-  quiet: 'border border-line bg-surface text-ink',
-  danger: 'border border-alert bg-surface text-alert',
+  quiet: 'border border-edge text-ink',
+  danger: 'border border-alert text-alert',
 };
 
 export function Button({
@@ -20,7 +20,7 @@ export function Button({
       {...rest}
       aria-busy={busy}
       disabled={busy || rest.disabled}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-control px-5 font-semibold transition-[scale,opacity] duration-150 active:scale-[0.98] disabled:opacity-60 motion-reduce:transition-none ${looks[look]} ${className}`}
+      className={`inline-flex min-h-14 items-center justify-center gap-2 rounded-control px-6 font-semibold transition-[scale,opacity] duration-150 active:scale-[0.97] disabled:opacity-60 motion-reduce:transition-none ${looks[look]} ${className}`}
     >
       {children}
     </button>
@@ -38,7 +38,7 @@ export function Field({ label, hint, ...rest }: InputHTMLAttributes<HTMLInputEle
         {...rest}
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="min-h-12 w-full rounded-control border border-muted bg-surface px-4 text-ink"
+        className="min-h-14 w-full rounded-control border border-edge bg-ground px-4 text-ink"
       />
       {hint && (
         <p id={`${id}-hint`} className="mt-1.5 text-sm text-muted">
@@ -62,8 +62,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
+    if (!dialog.querySelector('input')) document.getElementById(titleId)?.focus();
     return () => dialog.close();
-  }, []);
+  }, [titleId]);
   return (
     <dialog
       ref={ref}
@@ -73,11 +74,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         onClose();
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className="m-auto mb-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-sheet bg-surface p-0 text-ink sm:mb-auto sm:rounded-sheet"
+      className="sheet m-auto mb-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-sheet bg-surface p-0 text-ink sm:mb-auto sm:rounded-sheet"
     >
-      <div className="px-5 pt-4 pb-[calc(1.5rem+var(--bottom))]">
+      <div className="px-6 pt-4 pb-[calc(1.5rem+var(--bottom))]">
         <div className="mb-4 flex items-center justify-between gap-4">
-          <h2 id={titleId}>{title}</h2>
+          <h2 id={titleId} tabIndex={-1}>{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="-mr-3 grid size-12 place-items-center rounded-control">
             <X aria-hidden="true" />
           </button>
@@ -88,10 +89,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-export const Page = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
+export const Page = ({ title, back, action, children }: { title: string; back?: ReactNode; action?: ReactNode; children: ReactNode }) => (
   <>
-    <header className="mb-6 flex min-h-12 items-center justify-between gap-4">
-      <h1>{title}</h1>
+    <header className="mb-6 flex min-h-12 items-center gap-4">
+      {back}
+      <h1 className="mr-auto">{title}</h1>
       {action}
     </header>
     {children}
