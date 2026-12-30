@@ -25,7 +25,7 @@ Same family as Gurukul, with the heavy parts removed.
 | Part | Choice | Why |
 | --- | --- | --- |
 | Language | TypeScript, pnpm workspace | Same as Gurukul |
-| UI | React 19, Vite 8, Tailwind 4, Radix | Same as Gurukul |
+| UI | React 19, Vite 8, Tailwind 4 | Same as Gurukul |
 | Data on screen | TanStack Router and Query | Same as Gurukul |
 | Android | Capacitor 9 | Node 24, minSdk 26 (Android 8+) |
 | Receive shares and read images | Our own `SharedPlugin.java` with ML Kit | Reads the picture where it is, without copying it. Works offline |
