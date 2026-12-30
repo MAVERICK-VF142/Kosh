@@ -1,10 +1,31 @@
 import { randomUUID } from 'node:crypto';
-import { changePasswordBody, deleteAccountBody, loginBody, resetBody, signupBody, type Device, type SignedIn } from '@kosh/core';
+import {
+  changePasswordBody,
+  confirmBody,
+  loginBody,
+  recoverBody,
+  resetBody,
+  signupBody,
+  type Device,
+  type Me,
+  type RecoveryCode,
+  type SignedIn,
+} from '@kosh/core';
 import { and, count, desc, eq, gt, isNull } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Context } from '../app';
 import { checkPassword, hashPassword } from '../auth/passwords';
-import { codeWorks, endOtherSessions, SESSION_LIFE, startSession, useCode, type User } from '../auth/sessions';
+import {
+  codeWorks,
+  endOtherSessions,
+  hashRecoveryCode,
+  newRecoveryCode,
+  SESSION_LIFE,
+  startSession,
+  useCode,
+  type DeviceRow,
+  type User,
+} from '../auth/sessions';
 import { devices, users } from '../db/schema';
 import { AppError, notFound } from '../errors';
 
@@ -13,6 +34,11 @@ const wrongPassword = () => new AppError(403, 'wrong_password', 'That password i
 const emailTaken = () => new AppError(409, 'email_taken', 'That email already has an account. Sign in instead.');
 
 export const publicUser = ({ id, email, name, role }: User) => ({ id, email, name, role });
+/** Every device is told once, so whoever used the reset can't hide it from the owner's other devices. */
+const me = (user: User, device?: DeviceRow): Me => ({
+  ...publicUser(user),
+  adminResetAt: user.adminResetAt && user.adminResetAt > (device?.resetSeenAt ?? 0) ? user.adminResetAt : null,
+});
 
 export function authRoutes(app: FastifyInstance, ctx: Context) {
   const { db, now, throttle, config } = ctx;
@@ -20,17 +46,16 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
 
   function signIn(req: FastifyRequest, reply: FastifyReply, user: User, deviceName: string): SignedIn {
     const token = startSession(db, user.id, deviceName, now());
-    if (req.headers.origin && config.APP_ORIGINS.includes(req.headers.origin)) return { user: publicUser(user), token };
+    if (req.headers.origin && config.APP_ORIGINS.includes(req.headers.origin)) return { user: me(user), token };
     reply.setCookie(ctx.cookie.name, token, { ...ctx.cookie.options, maxAge: SESSION_LIFE / 1000 });
-    return { user: publicUser(user) };
+    return { user: me(user) };
   }
 
   app.post('/auth/login', strict, async (req, reply) => {
     const body = loginBody.parse(req.body);
-    throttle.check(req.ip, body.email);
+    throttle.attempt(req.ip, body.email);
     const user = db.select().from(users).where(eq(users.email, body.email)).get();
     if (!(await checkPassword(user?.passwordHash, body.password)) || !user) {
-      throttle.failed(req.ip, body.email);
       throw new AppError(401, 'wrong_login', 'That email or password is wrong.');
     }
     if (user.blockedAt) throw new AppError(403, 'blocked', 'This account is blocked. Ask your admin.');
@@ -38,22 +63,23 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     return signIn(req, reply, user, body.deviceName);
   });
 
-  app.post('/auth/signup', strict, async (req, reply) => {
+  app.post('/auth/signup', strict, async (req, reply): Promise<SignedIn & RecoveryCode> => {
     const body = signupBody.parse(req.body);
     // Checked before the slow hash, so a made-up code costs nothing.
     if (!codeWorks(db, 'invite', body.code, now())) throw badCode();
     const passwordHash = await hashPassword(body.password);
+    const recoveryCode = newRecoveryCode();
     const user = db.transaction((tx) => {
       if (tx.select({ id: users.id }).from(users).where(eq(users.email, body.email)).get()) throw emailTaken();
       if (!useCode(tx, 'invite', body.code, now())) throw badCode();
       return tx
         .insert(users)
-        .values({ id: randomUUID(), email: body.email, name: body.name, passwordHash, role: 'member', createdAt: now() })
+        .values({ id: randomUUID(), email: body.email, name: body.name, passwordHash, recoveryHash: hashRecoveryCode(recoveryCode), role: 'member', createdAt: now() })
         .returning()
         .get();
     });
     reply.code(201);
-    return signIn(req, reply, user, body.deviceName);
+    return { ...signIn(req, reply, user, body.deviceName), recoveryCode };
   });
 
   app.post('/auth/reset', strict, async (req, reply) => {
@@ -63,13 +89,39 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     db.transaction((tx) => {
       const used = useCode(tx, 'reset', body.code, now());
       if (!used?.userId) throw badCode();
-      tx.update(users).set({ passwordHash }).where(eq(users.id, used.userId)).run();
+      tx.update(users).set({ passwordHash, adminResetAt: now() }).where(eq(users.id, used.userId)).run();
       tx.delete(devices).where(eq(devices.userId, used.userId)).run(); // whoever was in is out
     });
     return reply.code(204).send();
   });
 
-  app.get('/auth/me', (req) => publicUser(ctx.session(req).user));
+  /** Back in without the admin. The code is replaced, so it works once. */
+  app.post('/auth/recover', strict, async (req): Promise<RecoveryCode> => {
+    const body = recoverBody.parse(req.body);
+    throttle.attempt(req.ip, body.email);
+    const byCode = and(eq(users.email, body.email), eq(users.recoveryHash, hashRecoveryCode(body.recoveryCode)), isNull(users.blockedAt));
+    const wrong = () => new AppError(401, 'wrong_recovery', 'That email or recovery code is wrong.');
+    if (!db.select({ id: users.id }).from(users).where(byCode).get()) throw wrong();
+    const passwordHash = await hashPassword(body.password);
+    const recoveryCode = newRecoveryCode();
+    db.transaction((tx) => {
+      const user = tx.update(users).set({ passwordHash, recoveryHash: hashRecoveryCode(recoveryCode) }).where(byCode).returning().get();
+      if (!user) throw wrong();
+      tx.delete(devices).where(eq(devices.userId, user.id)).run();
+    });
+    throttle.passed(req.ip, body.email);
+    return { recoveryCode };
+  });
+
+  app.get('/auth/me', (req) => {
+    const { user, device } = ctx.session(req);
+    return me(user, device);
+  });
+
+  app.post('/auth/reset-seen', (req, reply) => {
+    db.update(devices).set({ resetSeenAt: now() }).where(eq(devices.id, ctx.session(req).deviceId)).run();
+    return reply.code(204).send();
+  });
 
   app.post('/auth/logout', (req, reply) => {
     const { deviceId } = ctx.session(req);
@@ -79,9 +131,8 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
 
   /** Asks for the password again before something serious, with the same limit on guesses as signing in. */
   async function confirm(req: FastifyRequest, user: User, password: string) {
-    throttle.check(req.ip, user.email);
+    throttle.attempt(req.ip, user.email);
     if (await checkPassword(user.passwordHash, password)) return throttle.passed(req.ip, user.email);
-    throttle.failed(req.ip, user.email);
     throw wrongPassword();
   }
 
@@ -89,15 +140,23 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     const { user, deviceId } = ctx.session(req);
     const body = changePasswordBody.parse(req.body);
     await confirm(req, user, body.current);
-    const passwordHash = await hashPassword(body.next);
+    const passwordHash = await hashPassword(body.password);
     db.update(users).set({ passwordHash }).where(eq(users.id, user.id)).run();
     endOtherSessions(db, user.id, deviceId);
     return reply.code(204).send();
   });
 
+  app.post('/auth/recovery-code', strict, async (req): Promise<RecoveryCode> => {
+    const { user } = ctx.session(req);
+    await confirm(req, user, confirmBody.parse(req.body).password);
+    const recoveryCode = newRecoveryCode();
+    db.update(users).set({ recoveryHash: hashRecoveryCode(recoveryCode) }).where(eq(users.id, user.id)).run();
+    return { recoveryCode };
+  });
+
   app.post('/auth/delete-account', strict, async (req, reply) => {
     const { user } = ctx.session(req);
-    await confirm(req, user, deleteAccountBody.parse(req.body).password);
+    await confirm(req, user, confirmBody.parse(req.body).password);
     db.transaction((tx) => {
       if (user.role === 'admin') {
         const admins = tx.select({ n: count() }).from(users).where(and(eq(users.role, 'admin'), isNull(users.blockedAt))).get()!.n;

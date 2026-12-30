@@ -8,6 +8,9 @@ export const users = sqliteTable('users', {
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['admin', 'member'] }).notNull(),
+  /** Lets someone back in without the admin. Hashed; null until one is made. */
+  recoveryHash: text('recovery_hash'),
+  adminResetAt: time('admin_reset_at'),
   blockedAt: time('blocked_at'),
   createdAt: time('created_at').notNull(),
 });
@@ -22,6 +25,8 @@ export const devices = sqliteTable(
     createdAt: time('created_at').notNull(),
     lastSeenAt: time('last_seen_at').notNull(),
     expiresAt: time('expires_at').notNull(),
+    /** When this device was told about an admin's password reset. */
+    resetSeenAt: time('reset_seen_at'),
   },
   (t) => [index('devices_user').on(t.userId)],
 );
@@ -36,3 +41,6 @@ export const invites = sqliteTable('invites', {
   expiresAt: time('expires_at').notNull(),
   usedAt: time('used_at'),
 });
+
+/** `epoch` changes whenever a backup is restored, so phones know to send back what the backup lacks. */
+export const meta = sqliteTable('meta', { key: text('key').primaryKey(), value: text('value').notNull() });

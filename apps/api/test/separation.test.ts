@@ -16,9 +16,10 @@ it("a user can't see or sign out someone else's device", async () => {
 });
 
 it('every route except joining and signing in refuses strangers', async () => {
-  const open = ['/auth/login', '/auth/signup', '/auth/reset'];
+  const open = ['/auth/login', '/auth/signup', '/auth/reset', '/auth/recover'];
   const closed = [
     ['GET', '/auth/me'], ['POST', '/auth/logout'], ['POST', '/auth/password'], ['POST', '/auth/delete-account'],
+    ['POST', '/auth/recovery-code'], ['POST', '/auth/reset-seen'],
     ['GET', '/devices'], ['DELETE', '/devices/x'], ['GET', '/admin/users'], ['POST', '/admin/invites'],
     ['POST', '/admin/users/x/reset'], ['POST', '/admin/users/x/block'], ['POST', '/admin/users/x/unblock'],
   ] as const;

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
@@ -17,6 +18,7 @@ export function openDb(file: string) {
   const db = drizzle(sqlite, { schema });
   if (!existsSync(migrationsFolder)) throw new Error(`Migrations not found in ${migrationsFolder}`);
   migrate(db, { migrationsFolder });
+  sqlite.prepare("insert or ignore into meta (key, value) values ('epoch', ?)").run(randomUUID());
   return { db, sqlite, close: () => sqlite.close() };
 }
 

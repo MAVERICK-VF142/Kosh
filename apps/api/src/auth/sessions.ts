@@ -10,10 +10,22 @@ export const newSecret = () => randomBytes(32).toString('base64url');
 /** Secrets are 256 random bits, so a plain hash is enough; only passwords need a slow one. */
 export const hashSecret = (secret: string) => createHash('sha256').update(secret).digest('hex');
 
+// No I, L, O or U: easy to copy from paper. 32^20 is 100 random bits.
+const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export function newRecoveryCode(): string {
+  const chars = [...randomBytes(20)].map((b) => LETTERS[b % 32]).join('');
+  return chars.match(/.{5}/g)!.join('-');
+}
+/** Case, spaces and dashes don't matter, nor do look-alike letters. */
+export const hashRecoveryCode = (typed: string) =>
+  hashSecret(typed.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'));
+
 export type User = typeof users.$inferSelect;
+export type DeviceRow = typeof devices.$inferSelect;
 export interface Session {
   user: User;
   deviceId: string;
+  device: DeviceRow;
 }
 
 export function startSession(db: Db, userId: string, name: string, now: number): string {
@@ -37,7 +49,7 @@ export function findSession(db: Db, token: string, now: number): Session | null 
   if (now - row.device.lastSeenAt > 3_600_000) {
     db.update(devices).set({ lastSeenAt: now, expiresAt: now + SESSION_LIFE }).where(eq(devices.id, row.device.id)).run();
   }
-  return { user: row.user, deviceId: row.device.id };
+  return { user: row.user, deviceId: row.device.id, device: row.device };
 }
 
 export const endOtherSessions = (db: Db, userId: string, keepDeviceId?: string) =>

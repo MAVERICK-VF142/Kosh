@@ -51,6 +51,14 @@ describe('signing in', () => {
   });
 });
 
+describe('guessing', () => {
+  it('checks at most five of twenty wrong passwords sent at the same moment', async () => {
+    const all = await Promise.all(Array.from({ length: 20 }, () => s.call('POST', '/auth/login', { body: { ...credentials, password: 'wrong' } })));
+    expect(all.filter((r) => r.statusCode === 401)).toHaveLength(5);
+    expect(all.filter((r) => r.statusCode === 429)).toHaveLength(15);
+  });
+});
+
 describe('requests from other sites', () => {
   it('are refused, with or without the cookie', async () => {
     const res = await s.call('POST', '/auth/login', { body: credentials, headers: { origin: WEB } });
@@ -102,7 +110,7 @@ describe('joining', () => {
 describe('passwords', () => {
   it('changing it signs out the other devices only', async () => {
     const [here, there] = [await s.login(), await s.login()];
-    const change = (current: string) => s.call('POST', '/auth/password', { token: here, body: { current, next: 'another long one' } });
+    const change = (current: string) => s.call('POST', '/auth/password', { token: here, body: { current, password: 'another long one' } });
     expect((await change('wrong')).statusCode).toBe(403);
     expect((await change(PASSWORD)).statusCode).toBe(204);
     expect((await s.call('GET', '/auth/me', { token: here })).statusCode).toBe(200);
@@ -120,5 +128,38 @@ describe('passwords', () => {
     expect((await reset(code)).statusCode).toBe(410);
     expect((await s.call('GET', '/auth/me', { token })).statusCode).toBe(401);
     expect(await s.login('a@kosh.test', 'brand new password')).toBeTruthy();
+  });
+
+  it('refuses ones that are easy to guess', async () => {
+    const { code } = (await s.call('POST', '/admin/invites', { token: await s.login() })).json();
+    const body = { code, email: 'a@kosh.test', name: 'A', password: 'Password@123', deviceName: 'Phone' };
+    const res = await s.call('POST', '/auth/signup', { body });
+    expect([res.statusCode, res.json().error.message]).toEqual([400, expect.stringContaining('first people guess')]);
+  });
+
+  it('a recovery code gets you back in once, however it is typed', async () => {
+    const { code } = (await s.call('POST', '/admin/invites', { token: await s.login() })).json();
+    const joined = (await s.call('POST', '/auth/signup', { body: { code, email: 'a@kosh.test', name: 'A', password: PASSWORD, deviceName: 'P' } })).json();
+    expect(joined.recoveryCode).toMatch(/^([0-9A-HJKMNP-TV-Z]{5}-){3}[0-9A-HJKMNP-TV-Z]{5}$/);
+    const recover = (recoveryCode: string) => s.call('POST', '/auth/recover', { body: { email: 'a@kosh.test', recoveryCode, password: 'brand new password' } });
+    expect((await recover('AAAAA-AAAAA-AAAAA-AAAAA')).statusCode).toBe(401);
+    const typed = joined.recoveryCode.toLowerCase().replaceAll('-', ' ');
+    const res = await recover(typed);
+    expect([res.statusCode, res.json().recoveryCode === joined.recoveryCode]).toEqual([200, false]);
+    expect((await recover(typed)).statusCode).toBe(401);
+    expect((await s.call('GET', '/auth/me', { token: joined.token })).statusCode).toBe(401);
+    expect(await s.login('a@kosh.test', 'brand new password')).toBeTruthy();
+  });
+
+  it("tells every device about an admin's reset, even after another device dismissed it", async () => {
+    const admin = await s.login();
+    const { user } = await s.join(admin, 'a@kosh.test');
+    const { code } = (await s.call('POST', `/admin/users/${user.id}/reset`, { token: admin })).json();
+    await s.call('POST', '/auth/reset', { body: { code, password: 'brand new password' } });
+    const [first, second] = [await s.login('a@kosh.test', 'brand new password'), await s.login('a@kosh.test', 'brand new password')];
+    const told = async (token: string) => (await s.call('GET', '/auth/me', { token })).json().adminResetAt !== null;
+    expect(await told(first)).toBe(true);
+    await s.call('POST', '/auth/reset-seen', { token: first });
+    expect([await told(first), await told(second)]).toEqual([false, true]);
   });
 });

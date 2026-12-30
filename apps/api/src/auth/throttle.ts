@@ -17,25 +17,24 @@ export class Throttle {
     ];
   }
 
-  check(ip: string, email: string) {
-    for (const [key, max] of this.keys(ip, email)) {
-      const f = this.fails.get(key);
-      if (f && f.until > this.now() && f.count >= max) {
-        throw new AppError(429, 'too_many_tries', 'Too many wrong passwords. Try again in 15 minutes.');
-      }
-    }
-  }
-
-  failed(ip: string, email: string) {
+  /** Counts the try before the password is checked, so guesses sent at the same moment can't slip past the limit. */
+  attempt(ip: string, email: string) {
     const now = this.now();
     if (this.fails.size > 10_000) for (const [k, f] of this.fails) if (f.until <= now) this.fails.delete(k);
-    for (const [key] of this.keys(ip, email)) {
+    const current = this.keys(ip, email).map(([key, max]) => {
       const f = this.fails.get(key);
-      this.fails.set(key, { count: f && f.until > now ? f.count + 1 : 1, until: now + WINDOW });
+      return { key, max, count: f && f.until > now ? f.count : 0 };
+    });
+    if (current.some((c) => c.count >= c.max)) {
+      throw new AppError(429, 'too_many_tries', 'Too many wrong tries. Try again in 15 minutes.');
     }
+    for (const { key, count } of current) this.fails.set(key, { count: count + 1, until: now + WINDOW });
   }
 
+  /** The password was right: forget this address's tries and take back the one just counted. */
   passed(ip: string, email: string) {
     this.fails.delete(`${ip} ${email}`);
+    const all = this.fails.get(email);
+    if (all) all.count = Math.max(0, all.count - 1);
   }
 }
