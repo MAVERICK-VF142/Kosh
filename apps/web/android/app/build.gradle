@@ -30,6 +30,11 @@ android {
             }
         }
     }
+    // Lint's HTML report crashes on this project, which hides what it found. Text works.
+    lint {
+        htmlReport false
+        textReport true
+    }
     buildTypes {
         release {
             if (keystore) signingConfig signingConfigs.release

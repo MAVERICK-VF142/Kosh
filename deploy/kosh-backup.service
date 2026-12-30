@@ -1,0 +1,6 @@
+[Unit]
+Description=Kosh backup
+[Service]
+Type=oneshot
+User=kosh
+ExecStart=/opt/kosh/backup.sh

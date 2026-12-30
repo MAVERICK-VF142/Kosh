@@ -42,7 +42,7 @@ The image is built for both, so either works. Target: the container stays **unde
 ## Set up once
 
 ### Server
-1. Install Docker, `gpg` and (for off-server backups) `rclone`. Create `/opt/kosh`, mode 700, owned by the deploy user.
+1. Install Docker, `gpg` and (for off-server backups) `rclone`. Create `/opt/kosh`, mode 700, owned by a user `kosh` that is in the `docker` group and used for nothing else.
 2. Copy `docker-compose.prod.yml` and `deploy/{lib,deploy,backup,restore,gate}.sh` into it. Copy `deploy/env.example` to `/opt/kosh/.env`, fill it in, mode 600.
 3. Add your backup key as `backup.pub.asc` ([Backups](#backups)).
 4. Point your subdomain's DNS at the server, add `deploy/nginx-site.conf.example` as a site, and get a certificate with certbot.
@@ -50,7 +50,7 @@ The image is built for both, so either works. Target: the container stays **unde
 6. Make an SSH key only for Kosh. In `~/.ssh/authorized_keys` put this in front of it, so it can deploy and do nothing else:
 
    `command="/opt/kosh/gate.sh",restrict ssh-ed25519 AAAA…`
-7. Nightly backup, in `crontab -e`: `30 21 * * * /opt/kosh/backup.sh >> /opt/kosh/backup.log 2>&1`
+7. Nightly backup: copy `deploy/kosh-backup.*` to `/etc/systemd/system`, then `systemctl enable --now kosh-backup.timer`. Read its log with `journalctl -u kosh-backup`.
 
 The scripts are copied by hand on purpose: GitHub can't change what runs on the server. If they change, the deploy shows a warning.
 
@@ -60,8 +60,9 @@ Settings → Secrets and variables → Actions.
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Variable | `OCI_HOST`, `OCI_USER` | Server address and SSH user. **Until `OCI_HOST` is set, deploys stop after building the image** |
-| Variable | `OCI_KNOWN_HOSTS` | Output of `ssh-keyscan <server>`, checked against the server |
+| Variable | `DEPLOY` | `on`. **Until then, deploys stop after building the image** |
+| Secret | `OCI_HOST`, `OCI_USER` | Server address and SSH user. Secrets, because logs of a public repository are public |
+| Secret | `OCI_KNOWN_HOSTS` | Output of `ssh-keyscan <server>`, checked against the server |
 | Variable | `PUBLIC_ORIGIN` | `https://<your-domain>`, filled in for you in the app |
 | Secret | `OCI_SSH_KEY` | The private key from step 6 |
 | Secret | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` | Signing key for the app |

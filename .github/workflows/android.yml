@@ -28,7 +28,11 @@ jobs:
         run: git diff --exit-code apps/web/android
       - name: Build, and check the release version too
         working-directory: apps/web/android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+      - name: Code checks
+        if: ${{ !cancelled() }}
+        working-directory: apps/web/android
+        run: ./gradlew --no-daemon :app:lintDebug --stacktrace
       - name: The app is locked down
         working-directory: apps/web/android/app/build
         run: |

@@ -47,7 +47,7 @@ jobs:
   server:
     needs: image
     # Skipped until the server is set up (docs/DEPLOY-OCI.md).
-    if: ${{ !cancelled() && vars.OCI_HOST != '' && github.ref == 'refs/heads/main' && (needs.image.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && vars.DEPLOY == 'on' && github.ref == 'refs/heads/main' && (needs.image.result == 'success' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
@@ -57,9 +57,9 @@ jobs:
         with: { persist-credentials: false }
       - name: Ask the server to start it
         env:
-          HOST: ${{ vars.OCI_HOST }}
-          LOGIN: ${{ vars.OCI_USER }}
-          KNOWN: ${{ vars.OCI_KNOWN_HOSTS }}
+          HOST: ${{ secrets.OCI_HOST }}
+          LOGIN: ${{ secrets.OCI_USER }}
+          KNOWN: ${{ secrets.OCI_KNOWN_HOSTS }}
           KEY: ${{ secrets.OCI_SSH_KEY }}
           TOKEN: ${{ github.token }}
           COMMIT: ${{ inputs.commit || github.sha }}
