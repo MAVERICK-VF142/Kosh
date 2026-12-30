@@ -20,6 +20,7 @@ it('every route except joining and signing in refuses strangers', async () => {
   const closed = [
     ['GET', '/auth/me'], ['POST', '/auth/logout'], ['POST', '/auth/password'], ['POST', '/auth/delete-account'],
     ['POST', '/auth/recovery-code'], ['POST', '/auth/reset-seen'],
+    ['POST', '/auth/authenticator'], ['POST', '/auth/authenticator/off'],
     ['POST', '/sync'], ['GET', '/records/x/history'],
     ['GET', '/devices'], ['DELETE', '/devices/x'], ['GET', '/admin/users'], ['POST', '/admin/invites'],
     ['POST', '/admin/users/x/reset'], ['POST', '/admin/users/x/block'], ['POST', '/admin/users/x/unblock'],

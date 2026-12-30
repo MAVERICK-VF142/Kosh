@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { CopyButton, RecoveryCode } from '../components/RecoveryCode';
+import { Authenticator } from '../components/Authenticator';
 import { BooksSettings } from '../components/BooksSettings';
 import { Button, Field, Page, Problem, Row, RowButton, Section, Sheet } from '../components/ui';
 import { api, getServer, isApp } from '../lib/api';
@@ -193,7 +194,7 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
 
 export function Settings() {
   const me = useSignedIn();
-  const [sheet, setSheet] = useState<'password' | 'recovery' | 'delete' | null>(null);
+  const [sheet, setSheet] = useState<'password' | 'recovery' | 'codes' | 'delete' | null>(null);
   const [losing, setLosing] = useState(0);
   const logout = useMutation({
     mutationFn: async (anyway: boolean) => {
@@ -219,6 +220,9 @@ export function Settings() {
           <Row title="Password">
             <RowButton label="Change" about="password" onClick={() => setSheet('password')} />
           </Row>
+          <Row title="Authenticator codes" detail={me.authenticator ? 'On' : 'Off'}>
+            <RowButton label={me.authenticator ? 'Turn off' : 'Turn on'} about="authenticator codes" onClick={() => setSheet('codes')} />
+          </Row>
           <Row title="Recovery code">
             <RowButton label="Replace" about="recovery code" onClick={() => setSheet('recovery')} />
           </Row>
@@ -242,6 +246,7 @@ export function Settings() {
         </Button>
       </div>
       {sheet === 'password' && <ChangePassword onClose={() => setSheet(null)} />}
+      {sheet === 'codes' && <Authenticator onClose={() => setSheet(null)} />}
       {sheet === 'recovery' && <NewRecoveryCode onClose={() => setSheet(null)} />}
       {sheet === 'delete' && <DeleteAccount onClose={() => setSheet(null)} />}
     </Page>

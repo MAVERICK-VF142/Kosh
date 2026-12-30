@@ -11,6 +11,10 @@ export const users = sqliteTable('users', {
   /** Lets someone back in without the admin. Hashed; null until one is made. */
   recoveryHash: text('recovery_hash'),
   adminResetAt: time('admin_reset_at'),
+  /** The key shared with the person's authenticator app. Null when they don't use one. */
+  totpSecret: text('totp_secret'),
+  /** The half minute of the last code used, so each code works once. */
+  totpStep: integer('totp_step'),
   blockedAt: time('blocked_at'),
   createdAt: time('created_at').notNull(),
 });
