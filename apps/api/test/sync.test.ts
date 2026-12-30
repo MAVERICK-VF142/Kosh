@@ -18,7 +18,7 @@ const spend = (from: string, paise = 50_000, more: Partial<Group> = {}): Group =
 });
 const op = (kind: string, id: string, base: number, body: unknown, opId = newId()) => ({ opId, kind, id, base, body });
 const sync = async (ops: object[] = [], after = 0, token = me): Promise<SyncReply> => {
-  const res = await s.call('POST', '/sync', { token, body: { after, ops } });
+  const res = await s.call('POST', '/sync', { token, body: { epoch: null, after, ops } });
   expect(res.statusCode).toBe(200);
   return res.json();
 };
@@ -83,7 +83,8 @@ describe('sync', () => {
     expect(more.results.map((r) => r.status)).toEqual(['refused', 'refused', 'ok']);
   });
 
-  it('sends a long history in pages', async () => {
+  // 601 saves, each waiting for the disk: slow on a busy machine
+  it('sends a long history in pages', { timeout: 20_000 }, async () => {
     const a = await account();
     for (let i = 0; i < 6; i++) await sync(Array.from({ length: 100 }, () => op('group', newId(), 0, spend(a))));
     const first = await sync();

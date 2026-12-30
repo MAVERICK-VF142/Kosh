@@ -9,7 +9,9 @@ import './lib/theme';
 import { queries, useMe } from './lib/session';
 import { Join, Recover, Reset, SignIn } from './pages/entry';
 import { Settings } from './pages/settings';
-import { Accounts, Activity, Home, People } from './pages/tabs';
+import { AccountPage } from './pages/account';
+import { Home } from './pages/home';
+import { Accounts, Activity, People } from './pages/tabs';
 import './styles.css';
 
 function SignedInOnly() {
@@ -41,6 +43,7 @@ const router = createRouter({
       createRoute({ getParentRoute: () => inside, path: '/activity', component: Activity }),
       createRoute({ getParentRoute: () => inside, path: '/people', component: People }),
       createRoute({ getParentRoute: () => inside, path: '/accounts', component: Accounts }),
+      createRoute({ getParentRoute: () => inside, path: '/accounts/$id', component: AccountPage }),
       createRoute({ getParentRoute: () => inside, path: '/settings', component: Settings }),
     ]),
     createRoute({ getParentRoute: () => root, path: '/sign-in', component: SignedOutOnly }),

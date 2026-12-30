@@ -1,3 +1,4 @@
+import './zod';
 export * from './auth';
 export * from './money';
 export * from './passwords';
@@ -6,3 +7,4 @@ export * from './ids';
 export * from './records';
 export * from './books';
 export * from './sync';
+export * from './replica';

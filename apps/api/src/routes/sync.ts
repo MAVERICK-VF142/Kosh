@@ -89,7 +89,7 @@ export function syncRoutes(app: FastifyInstance, { db, now, session }: Context) 
       const wrong = problem(tx, userId, op, before);
       if (wrong) return refuse(wrong);
 
-      const version = op.base + 1;
+      const version = Math.max(op.base + 1, op.version ?? 0);
       const last = tx.select({ seq: max(records.seq) }).from(records).where(eq(records.userId, userId)).get();
       const change = { version, seq: (last?.seq ?? 0) + 1, body: op.body };
       tx.insert(records)
@@ -106,6 +106,8 @@ export function syncRoutes(app: FastifyInstance, { db, now, session }: Context) 
   app.post('/sync', { bodyLimit: 2 * 1024 * 1024 }, (req): SyncReply => {
     const { user, device } = session(req);
     const body = syncBody.parse(req.body);
+    const epoch = db.select().from(meta).where(eq(meta.key, 'epoch')).get()!.value;
+    if (body.epoch !== null && body.epoch !== epoch) return { epoch, results: [], changes: [], next: 0, more: false };
     const results = (body.ops as Op[]).map((op) => apply(user.id, device.name, op));
     const rows = db
       .select()
@@ -116,7 +118,7 @@ export function syncRoutes(app: FastifyInstance, { db, now, session }: Context) 
       .all();
     const page = rows.slice(0, PAGE);
     return {
-      epoch: db.select().from(meta).where(eq(meta.key, 'epoch')).get()!.value,
+      epoch,
       results,
       changes: page.map(stored),
       next: page.at(-1)?.seq ?? body.after,

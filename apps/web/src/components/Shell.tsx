@@ -1,6 +1,11 @@
 import { Link, Outlet, useLocation } from '@tanstack/react-router';
-import type { CSSProperties } from 'react';
-import { House, Landmark, ReceiptIndianRupee, UsersRound } from 'lucide-react';
+import { House, Landmark, Plus, ReceiptIndianRupee, UsersRound } from 'lucide-react';
+import { useEffect, type CSSProperties } from 'react';
+import { openBooks, useOpen } from '../lib/books';
+import { useMe } from '../lib/session';
+import { entrySheet } from '../lib/ui-state';
+import { EntrySheet } from './EntrySheet';
+import { Toast } from './Toast';
 
 const tabs = [
   { to: '/', label: 'Home', Icon: House },
@@ -9,12 +14,27 @@ const tabs = [
   { to: '/accounts', label: 'Accounts', Icon: Landmark },
 ] as const;
 
+/** Says so when changes can't reach the server, so nobody closes the page thinking they did. */
+function Waiting() {
+  const { ready, unsent, problem } = useOpen();
+  return (
+    <p role="status" className="mb-4 rounded-control bg-surface px-5 py-3 text-sm empty:hidden">
+      {ready && problem && (unsent ? `${unsent === 1 ? '1 change is' : `${unsent} changes are`} waiting to be saved. Keep Kosh open.` : `Showing what was here before. ${problem}`)}
+    </p>
+  );
+}
+
 export function Shell() {
+  const me = useMe().data?.id;
+  useEffect(() => (me ? openBooks() : undefined), [me]);
   const path = useLocation({ select: (l) => l.pathname });
   const here = tabs.findIndex((t) => t.to === path);
+  const row = here + 1; // on a computer the add button comes first
+  const column = here < 2 ? here : here + 1; // on a phone it's in the middle
   return (
     <div className="lg:pl-60">
       <main className="mx-auto max-w-xl px-5 pt-[calc(1rem+var(--top))] pb-[calc(8rem+var(--bottom))] lg:pt-12 lg:pb-12">
+        <Waiting />
         <Outlet />
       </main>
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 h-[calc(6.5rem+var(--bottom))] bg-linear-to-t from-ground from-45% to-transparent lg:hidden" />
@@ -22,16 +42,27 @@ export function Shell() {
         aria-label="Main"
         className="fixed inset-x-3 bottom-[calc(0.75rem+var(--bottom))] mx-auto max-w-md rounded-sheet border border-line bg-surface p-1.5 lg:inset-x-auto lg:top-4 lg:bottom-4 lg:left-4 lg:w-52 lg:p-2"
       >
-        <ul className="relative grid grid-cols-4 lg:grid-cols-1 lg:gap-1">
+        <ul className="relative grid grid-cols-5 lg:grid-cols-1 lg:gap-1">
           {here >= 0 && (
             <li
               aria-hidden="true"
-              className="tab-mark absolute inset-y-0 left-0 w-1/4 translate-x-[calc(var(--here)*100%)] rounded-[22px] bg-action lg:h-12 lg:w-full lg:translate-x-0 lg:translate-y-[calc(var(--here)*(100%+0.25rem))]"
-              style={{ '--here': here } as CSSProperties}
+              className="tab-mark absolute inset-y-0 left-0 w-1/5 translate-x-[calc(var(--column)*100%)] rounded-[22px] bg-action lg:h-12 lg:w-full lg:translate-x-0 lg:translate-y-[calc(var(--row)*(100%+0.25rem))]"
+              style={{ '--column': column, '--row': row } as CSSProperties}
             />
           )}
-          {tabs.map(({ to, label, Icon }) => (
-            <li key={to} className="relative">
+          <li className="relative order-3 grid place-items-center lg:order-1">
+            <button
+              type="button"
+              onClick={() => entrySheet.set({ start: {} })}
+              aria-label="Add a payment"
+              className="grid size-14 place-items-center rounded-full bg-ink text-ground transition-[scale] duration-150 active:scale-90 motion-reduce:transition-none lg:flex lg:h-12 lg:w-full lg:items-center lg:gap-3 lg:rounded-[22px] lg:px-4 lg:font-semibold"
+            >
+              <Plus aria-hidden="true" size={26} />
+              <span className="hidden lg:inline">Add</span>
+            </button>
+          </li>
+          {tabs.map(({ to, label, Icon }, i) => (
+            <li key={to} className={`relative ${i < 2 ? 'order-2' : 'order-4'}`}>
               <Link
                 to={to}
                 activeOptions={{ exact: true }}
@@ -44,6 +75,8 @@ export function Shell() {
           ))}
         </ul>
       </nav>
+      <Toast />
+      <EntrySheet />
     </div>
   );
 }
