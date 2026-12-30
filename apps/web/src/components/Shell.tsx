@@ -6,6 +6,7 @@ import { isApp } from '../lib/api';
 import { useSignedIn } from '../lib/session';
 import { planFor } from '../lib/capture';
 import { arrived, done, inbox } from '../lib/inbox';
+import { remind, remindOn, tapped } from '../lib/remind';
 import { useAddPayment } from '../lib/nav';
 import { toast } from '../lib/ui-state';
 import { today } from '../lib/words';
@@ -52,6 +53,22 @@ function useArrivals(path: string) {
   }, [id, ready, books, path, add, go]);
 }
 
+/** Keeps the phone's reminders up to date, and opens the page of one that was tapped. */
+function useReminders() {
+  const go = useNavigate();
+  const { books, ready } = useOpen();
+  const on = remindOn.use();
+  const page = tapped.use();
+  useEffect(() => {
+    if (on && ready) void remind(books, today());
+  }, [on, ready, books]);
+  useEffect(() => {
+    if (!page) return;
+    tapped.set(null);
+    void go({ to: page.to, params: { id: page.id } });
+  }, [page, go]);
+}
+
 function Stuck() {
   return (
     <section className="space-y-4">
@@ -70,6 +87,7 @@ export function Shell() {
   useEffect(() => openBooks(me), [me]);
   const path = useLocation({ select: (l) => l.pathname });
   useArrivals(path);
+  useReminders();
   const add = useAddPayment();
   // On a phone, a page for doing one thing has the whole screen.
   const tabbed = browsing.test(path);

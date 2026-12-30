@@ -2,6 +2,7 @@ import { emptyBooks, memoryDisk, Replica, type Books, type Change, type Clash, t
 import { api, ApiFailure, isApp } from './api';
 import { hideCard } from './cards';
 import { emptyInbox } from './inbox';
+import { stopReminders } from './remind';
 import { signedOut } from './session';
 import { store } from './store';
 
@@ -112,6 +113,7 @@ export async function closeForGood() {
   replica = null;
   await wipe();
   await emptyInbox();
+  await stopReminders();
   await signedOut();
 }
 /** Only when the phone's copy can't be read: removes it, so it can be downloaded again. */

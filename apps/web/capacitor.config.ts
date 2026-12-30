@@ -7,6 +7,7 @@ export default {
   backgroundColor: '#0f1038',
   plugins: {
     SystemBars: { style: 'DARK', initialViewportFitValueHint: 'cover' },
+    LocalNotifications: { smallIcon: 'ic_reminder', iconColor: '#FFC02E' },
     CapacitorSQLite: { androidIsEncryption: true },
   },
 } satisfies CapacitorConfig;
