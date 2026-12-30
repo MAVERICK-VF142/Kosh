@@ -1,12 +1,13 @@
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { House, Landmark, Plus, ReceiptIndianRupee, UsersRound } from 'lucide-react';
 import { useEffect, type CSSProperties } from 'react';
-import { lookAt, openBooks, openFamily, startAgain, useMine, useOpen, which } from '../lib/books';
+import { lookAt, openBooks, openFamily, startAgain, useFamilyBook, useMine, useOpen, which } from '../lib/books';
 import { isApp } from '../lib/api';
 import { useSignedIn } from '../lib/session';
 import { planFor } from '../lib/capture';
 import { arrived, done, inbox } from '../lib/inbox';
 import { remind, remindOn, tapped } from '../lib/remind';
+import { allReminders } from '../lib/reminders';
 import { useAddPayment } from '../lib/nav';
 import { toast } from '../lib/ui-state';
 import { today } from '../lib/words';
@@ -56,16 +57,21 @@ function useArrivals(path: string) {
 /** Keeps the phone's reminders up to date, and opens the page of one that was tapped. */
 function useReminders() {
   const go = useNavigate();
-  const { books, ready } = useMine();
+  const { family } = useSignedIn();
+  const name = family?.name;
+  const mine = useMine();
+  const shared = useFamilyBook();
+  // Waits for both, or the alarms of the slower one would be cleared and set again at every start.
+  const ready = mine.ready && (!name || shared.ready || shared.stuck);
   const on = remindOn.use();
   const page = tapped.use();
   useEffect(() => {
-    if (on && ready) void remind(books, today());
-  }, [on, ready, books]);
+    if (on && ready) void remind(allReminders(mine.books, name ? { name, books: shared.books } : null, today()), today());
+  }, [on, ready, mine.books, shared.books, name]);
   useEffect(() => {
     if (!page) return;
     tapped.set(null);
-    lookAt('mine'); // reminders are only about the person's own book
+    lookAt(page.family ? 'family' : 'mine');
     void go({ to: page.to, params: { id: page.id } });
   }, [page, go]);
 }
