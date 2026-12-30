@@ -101,3 +101,9 @@ A `savedCard` record keeps a debit or credit card. The number, expiry, name on t
 A `repeat` record is a payment that comes again every week, month or year: its next day, and what it was last time. It never makes a payment by itself. Saving one time writes the payment and moves `nextOn` forward together. That payment's id is made from the repeat's id and the day, so two phones saving the same month's rent can't make two payments.
 
 An app older than a record's kind keeps the record and doesn't show it.
+
+## Budgets and safe to spend
+
+A `budget` record is the most to spend on one category in a month. Its id is made from the category, so two devices can't make two. What was spent is always worked out from the payments.
+
+Safe to spend isn't stored. It's money in banks, wallets and cash, less everything owed on credit cards, less repeating payments due before the next repeating income (or the end of the month). Payments still pending count as gone. See `packages/core/src/safe.ts`.

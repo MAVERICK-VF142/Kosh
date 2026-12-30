@@ -59,7 +59,7 @@ export const records = sqliteTable(
   {
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     id: text('id').notNull(),
-    kind: text('kind', { enum: ['account', 'category', 'group', 'checkpoint', 'savedCard', 'repeat'] }).notNull(),
+    kind: text('kind', { enum: ['account', 'category', 'group', 'checkpoint', 'savedCard', 'repeat', 'budget'] }).notNull(),
     version: integer('version').notNull(),
     seq: integer('seq').notNull(),
     body: text('body', { mode: 'json' }),

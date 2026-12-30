@@ -32,6 +32,7 @@ export const toJson = (books: Books, at: number) =>
       categories: Object.fromEntries(books.categories),
       payments: Object.fromEntries(books.groups),
       repeats: Object.fromEntries(books.repeats),
+      budgets: Object.fromEntries(books.budgets),
       matched: Object.fromEntries(books.checkpoints),
     },
     null,

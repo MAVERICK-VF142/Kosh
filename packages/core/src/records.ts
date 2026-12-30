@@ -82,6 +82,9 @@ export const repeatSchema = z.strictObject({
   lines: z.array(lineSchema).min(1).max(30),
 });
 
+/** The most to spend on one category in a month. */
+export const budgetSchema = z.strictObject({ category: z.string().min(1).max(40), paise: amount });
+
 export const cardNetworks = ['visa', 'mastercard', 'rupay', 'amex', 'diners', 'other'] as const;
 export type CardNetwork = (typeof cardNetworks)[number];
 /**
@@ -98,13 +101,14 @@ export const savedCardSchema = z.strictObject({
   locked: z.string().regex(/^[\w-]{40,800}$/),
 });
 
-export const bodies = { account: accountSchema, category: categorySchema, group: groupSchema, checkpoint: checkpointSchema, savedCard: savedCardSchema, repeat: repeatSchema };
+export const bodies = { account: accountSchema, category: categorySchema, group: groupSchema, checkpoint: checkpointSchema, savedCard: savedCardSchema, repeat: repeatSchema, budget: budgetSchema };
 export type Kind = keyof typeof bodies;
 export type Account = z.infer<typeof accountSchema>;
 export type Category = z.infer<typeof categorySchema>;
 export type Line = z.infer<typeof lineSchema>;
 export type Group = z.infer<typeof groupSchema>;
 export type Checkpoint = z.infer<typeof checkpointSchema>;
+export type Budget = z.infer<typeof budgetSchema>;
 export type Repeat = z.infer<typeof repeatSchema>;
 export type SavedCard = z.infer<typeof savedCardSchema>;
 export interface Bodies {
@@ -114,6 +118,7 @@ export interface Bodies {
   checkpoint: Checkpoint;
   savedCard: SavedCard;
   repeat: Repeat;
+  budget: Budget;
 }
 
 /** The same on every device from the start, so two phones never each create "Food". */

@@ -7,6 +7,7 @@ import {
   syncBody,
   type Account,
   type Books,
+  type Budget,
   type Category,
   type Checkpoint,
   type Group,
@@ -42,7 +43,7 @@ export function syncRoutes(app: FastifyInstance, { db, now, session }: Context) 
     const all = (): Books => {
       const rows = tx.select().from(records).where(eq(records.userId, userId)).all().filter((r) => r.body !== null);
       const of = <T>(kind: Row['kind']) => new Map(rows.filter((r) => r.kind === kind).map((r) => [r.id, r.body as T]));
-      return { accounts: of<Account>('account'), categories: of<Category>('category'), groups: of<Group>('group'), checkpoints: of<Checkpoint>('checkpoint'), savedCards: of<SavedCard>('savedCard'), repeats: of<Repeat>('repeat') };
+      return { accounts: of<Account>('account'), categories: of<Category>('category'), groups: of<Group>('group'), checkpoints: of<Checkpoint>('checkpoint'), savedCards: of<SavedCard>('savedCard'), repeats: of<Repeat>('repeat'), budgets: of<Budget>('budget') };
     };
     return { row, live, all };
   };
