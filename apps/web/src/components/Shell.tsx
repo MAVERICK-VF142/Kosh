@@ -1,11 +1,13 @@
 import { Link, Outlet, useLocation } from '@tanstack/react-router';
 import { House, Landmark, Plus, ReceiptIndianRupee, UsersRound } from 'lucide-react';
 import { useEffect, type CSSProperties } from 'react';
-import { openBooks, useOpen } from '../lib/books';
-import { useMe } from '../lib/session';
+import { openBooks, startAgain, useOpen } from '../lib/books';
+import { isApp } from '../lib/api';
+import { useSignedIn } from '../lib/session';
 import { entrySheet } from '../lib/ui-state';
 import { EntrySheet } from './EntrySheet';
 import { Toast } from './Toast';
+import { Button } from './ui';
 
 const tabs = [
   { to: '/', label: 'Home', Icon: House },
@@ -19,14 +21,27 @@ function Waiting() {
   const { ready, unsent, problem } = useOpen();
   return (
     <p role="status" className="mb-4 rounded-control bg-surface px-5 py-3 text-sm empty:hidden">
-      {ready && problem && (unsent ? `${unsent === 1 ? '1 change is' : `${unsent} changes are`} waiting to be saved. Keep Kosh open.` : `Showing what was here before. ${problem}`)}
+      {ready && problem && (unsent ? `${unsent === 1 ? '1 change is' : `${unsent} changes are`} waiting to be saved.${isApp ? '' : ' Keep Kosh open.'}` : `Showing what was here before. ${problem}`)}
     </p>
   );
 }
 
+function Stuck() {
+  return (
+    <section className="space-y-4">
+      <h1>This phone's copy can't be opened</h1>
+      <p className="text-muted">Close Kosh and open it again first. If this comes back, download everything from the server again. Anything this phone hadn't sent yet is lost if you do.</p>
+      <Button look="quiet" onClick={() => void startAgain()}>
+        Download again
+      </Button>
+    </section>
+  );
+}
+
 export function Shell() {
-  const me = useMe().data?.id;
-  useEffect(() => (me ? openBooks() : undefined), [me]);
+  const { stuck } = useOpen();
+  const me = useSignedIn().id;
+  useEffect(() => openBooks(me), [me]);
   const path = useLocation({ select: (l) => l.pathname });
   const here = tabs.findIndex((t) => t.to === path);
   const row = here + 1; // on a computer the add button comes first
@@ -35,7 +50,7 @@ export function Shell() {
     <div className="lg:pl-60">
       <main className="mx-auto max-w-xl px-5 pt-[calc(1rem+var(--top))] pb-[calc(8rem+var(--bottom))] lg:pt-12 lg:pb-12">
         <Waiting />
-        <Outlet />
+        {stuck ? <Stuck /> : <Outlet />}
       </main>
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 h-[calc(6.5rem+var(--bottom))] bg-linear-to-t from-ground from-45% to-transparent lg:hidden" />
       <nav

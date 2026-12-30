@@ -2,37 +2,16 @@ import type { CodeLink, Device, Me, RecoveryCode as Code, ServerUser } from '@ko
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { CopyButton, RecoveryCode } from '../components/RecoveryCode';
-import { Button, Field, Page, Problem, Sheet } from '../components/ui';
+import { BooksSettings } from '../components/BooksSettings';
+import { Button, Field, Page, Problem, Row, RowButton, Section, Sheet } from '../components/ui';
 import { api, getServer, isApp } from '../lib/api';
-import { queries, signedOut, useMe } from '../lib/session';
+import { closeForGood, unsaved } from '../lib/books';
+import { queries, useSignedIn } from '../lib/session';
 import { setTheme, useTheme } from '../lib/theme';
 
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="mb-8">
-    <h2 className="mb-2">{title}</h2>
-    <div className="rounded-sheet bg-surface px-5 py-2">{children}</div>
-  </section>
-);
-
-const Row = ({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) => (
-  <li className="flex min-h-16 items-center justify-between gap-4 border-line py-2 not-last:border-b">
-    <div className="min-w-0">
-      <p className="truncate font-semibold">{title}</p>
-      {detail && <p className="truncate text-sm text-muted">{detail}</p>}
-    </div>
-    {children}
-  </li>
-);
-
-const RowButton = ({ label, about, ...rest }: { label: string; about: string; onClick: () => void; disabled?: boolean }) => (
-  <button type="button" {...rest} aria-label={`${label}: ${about}`} className="min-h-12 shrink-0 px-2 font-semibold underline underline-offset-4 disabled:opacity-60">
-    {label}
-  </button>
-);
 
 function Devices() {
   const list = useQuery({ queryKey: ['devices'], queryFn: () => api<Device[]>('GET', '/devices') });
@@ -190,7 +169,7 @@ function Appearance() {
 function DeleteAccount({ onClose }: { onClose: () => void }) {
   const remove = useMutation({
     mutationFn: (password: string) => api('POST', '/auth/delete-account', { password }),
-    onSuccess: signedOut,
+    onSuccess: closeForGood,
   });
   return (
     <Sheet title="Delete your account?" onClose={onClose}>
@@ -213,9 +192,18 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
 }
 
 export function Settings() {
-  const me = useMe().data!;
+  const me = useSignedIn();
   const [sheet, setSheet] = useState<'password' | 'recovery' | 'delete' | null>(null);
-  const logout = useMutation({ mutationFn: () => api('POST', '/auth/logout'), onSuccess: signedOut });
+  const [losing, setLosing] = useState(0);
+  const logout = useMutation({
+    mutationFn: async (anyway: boolean) => {
+      const left = await unsaved();
+      setLosing(left);
+      if (left && !anyway) return;
+      await api('POST', '/auth/logout');
+      await closeForGood();
+    },
+  });
   return (
     <Page
       title="Settings"
@@ -237,13 +225,17 @@ export function Settings() {
           {isApp && <Row title="Server" detail={getServer() ?? ''} />}
         </ul>
       </Section>
+      <BooksSettings />
       <Appearance />
       <Devices />
       {me.role === 'admin' && <ServerPeople me={me} />}
       <Problem error={logout.error} />
+      <p role="alert" className="font-semibold empty:hidden">
+        {losing > 0 && `${losing === 1 ? "1 change isn't" : `${losing} changes aren't`} saved on the server yet. Signing out now deletes ${losing === 1 ? 'it' : 'them'}.`}
+      </p>
       <div className="mt-2 flex flex-wrap gap-3">
-        <Button look="quiet" busy={logout.isPending} onClick={() => logout.mutate()}>
-          Sign out
+        <Button look="quiet" busy={logout.isPending} onClick={() => logout.mutate(losing > 0)}>
+          {losing ? 'Sign out anyway' : 'Sign out'}
         </Button>
         <Button look="danger" onClick={() => setSheet('delete')}>
           Delete account

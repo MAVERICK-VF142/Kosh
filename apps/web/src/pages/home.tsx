@@ -11,7 +11,7 @@ import { Blank, Note } from '../components/Note';
 import { Button, Page, Problem } from '../components/ui';
 import { api } from '../lib/api';
 import { useOpen } from '../lib/books';
-import { queries, useMe } from '../lib/session';
+import { queries, useSignedIn } from '../lib/session';
 import { hidden, setHidden } from '../lib/ui-state';
 import { dayName, monthName, sorted, today } from '../lib/words';
 
@@ -99,7 +99,7 @@ function Wallet({ books, now }: { books: Books; now: Map<string, number> }) {
 }
 
 export function Home() {
-  const me = useMe().data!;
+  const me = useSignedIn();
   const { books, ready, problem } = useOpen();
   const [adding, setAdding] = useState(false);
   const day = today();

@@ -1,12 +1,14 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, useMutation } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterProvider } from '@tanstack/react-router';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Shell } from './components/Shell';
 import { Button, Problem } from './components/ui';
 import { restore } from './lib/api';
 import './lib/theme';
-import { queries, useMe } from './lib/session';
+import { locked, unlock } from './lib/lock';
+import { clearFiles } from './lib/save-file';
+import { queries, SignedInAs, startAs, useMe } from './lib/session';
 import { Join, Recover, Reset, SignIn } from './pages/entry';
 import { Settings } from './pages/settings';
 import { AccountPage } from './pages/account';
@@ -14,9 +16,25 @@ import { Home } from './pages/home';
 import { Accounts, Activity, People } from './pages/tabs';
 import './styles.css';
 
+function Locked() {
+  const open = useMutation({ mutationFn: unlock });
+  const { mutate } = open;
+  useEffect(() => mutate(), [mutate]);
+  return (
+    <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-5 px-5">
+      <h1>Kosh is locked</h1>
+      <Problem error={open.error} />
+      <Button busy={open.isPending} onClick={() => mutate()}>
+        Unlock
+      </Button>
+    </main>
+  );
+}
+
 function SignedInOnly() {
   const me = useMe();
-  if (me.data) return <Shell />;
+  const shut = locked.use();
+  if (me.data) return <SignedInAs value={me.data}>{shut ? <Locked /> : <Shell />}</SignedInAs>;
   if (me.isError)
     return (
       <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-5 px-5">
@@ -60,7 +78,8 @@ declare module '@tanstack/react-router' {
   }
 }
 
-await restore();
+startAs(await restore());
+void clearFiles();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
