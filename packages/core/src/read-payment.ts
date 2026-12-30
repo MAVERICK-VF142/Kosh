@@ -130,6 +130,21 @@ function readAmount(text: string): { paise: number; sure: boolean; or?: number |
 const OUT = /\b(paid|sent|debited|spent|withdrawn|purchase|transferred to|money sent|trf to)\b|^\s*to\b/im;
 const IN = /\b(received|credited|deposited|refund(ed)?|money received|reversed)\b|^\s*from\b/im;
 
+const UPI_ID = /(?<![\w.-])([\w.-]{2,60}@[a-z][a-z0-9]{1,20})(?![\w.-]*\.[a-z])/i;
+
+function readDirection(text: string): 'out' | 'in' | null {
+  const [out, into] = [text.search(OUT), text.search(IN)];
+  if (out < 0 && into < 0) {
+    // Some receipts only say that it worked. The person still checks it before it's saved.
+    const receipt = /\b(success(ful(ly)?)?|completed)\b/i.test(text) && (UPI_ID.test(text) || readRefs(text).length > 0);
+    return receipt ? 'out' : null;
+  }
+  if (out < 0 || into < 0) return out < 0 ? 'in' : 'out';
+  // "From: you, To: shop" below the amount lists both sides. "From Aman" at the very top is money received.
+  const listed = /^\s*from\b/i.test(text.slice(into)) && text.slice(0, into).trim() !== '';
+  return out <= into || listed ? 'out' : 'in';
+}
+
 const NOT_A_NAME = /^(a\/?c|acct|account|your|you|bank|upi|vpa|card|rs\b|inr|₹|\d+$|x{2,}|\*)|\b(bank a\/?c|a\/c no)\b/i;
 const tidy = (s: string) =>
   s
@@ -156,6 +171,10 @@ function readPayee(text: string, direction: 'out' | 'in'): string {
   for (const start of starts) {
     for (const m of text.matchAll(new RegExp(String.raw`\b${start}\s+(.{2,60}?)${stop}`, 'gi'))) if (isName(tidy(m[1]!))) return tidy(m[1]!);
   }
+  // No heading at all: the name is right above its UPI ID.
+  const id = lines.findIndex((l) => UPI_ID.test(l));
+  const above = tidy(lines[id - 1] ?? '');
+  if (id > 0 && isName(above) && !/\b(upi|id|success\w*|completed|payment|transaction|from|to)\b/i.test(above)) return above;
   const credited = direction === 'out' && /;\s*(.{2,60}?)\s+credited\b/i.exec(text);
   return credited && isName(tidy(credited[1]!)) ? tidy(credited[1]!) : '';
 }
@@ -179,9 +198,8 @@ export function readPayment(input: string, now: number): Reading {
   if (/\b(has requested|requested (money|rs|₹|inr)|payment request|collect request|is requesting|requests? (rs|₹|inr))/i.test(text)) return { kind: 'request' };
 
   const amount = readAmount(text);
-  const [out, into] = [text.search(OUT), text.search(IN)];
-  if (!amount || (out < 0 && into < 0)) return { kind: 'nothing' };
-  const direction = out >= 0 && (into < 0 || out <= into) ? 'out' : 'in';
+  const direction = readDirection(text);
+  if (!amount || !direction) return { kind: 'nothing' };
 
   const today = dayOf(now);
   const on = readDay(text, today);
@@ -193,7 +211,7 @@ export function readPayment(input: string, now: number): Reading {
     amountSure: amount.sure,
     amountOr: amount.or ?? null,
     payee: readPayee(text, direction),
-    upiId: /(?<![\w.-])([\w.-]{2,60}@[a-z][a-z0-9]{1,20})(?![\w.-]*\.[a-z])/i.exec(text)?.[1]?.toLowerCase() ?? null,
+    upiId: UPI_ID.exec(text)?.[1]?.toLowerCase() ?? null,
     on,
     at: on && time ? Date.parse(`${on}T${time}:00+05:30`) : null,
     refs: readRefs(text),

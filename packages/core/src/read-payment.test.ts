@@ -35,6 +35,10 @@ describe('payments', () => {
     ['ICICI message', 'ICICI Bank Acct XX821 debited for Rs 249.50 on 30-Dec-26; SHARMA STORE credited. UPI:636412345678. Call 18000000 for dispute.', { direction: 'out', paise: 24950, payee: 'SHARMA STORE', on: '2026-12-30', refs: ['636412345678'], digits: '821' }],
     ['card message, not its limit', 'INR 1,200.00 spent on ICICI Bank Card XX9012 on 30-Dec-26 at AMAZON. Avl Lmt: INR 88,000.00. Not you? Call 18000000', { direction: 'out', paise: 120000, amountSure: true, payee: 'AMAZON', digits: '9012' }],
     ['credit message', 'Rs.500.00 credited to HDFC Bank A/c XX4821 on 30-12-26 from VPA aman@okaxis (UPI 636412345678)', { direction: 'in', paise: 50000, payee: 'aman@okaxis', upiId: 'aman@okaxis', digits: '4821', refs: ['636412345678'] }],
+    // Guesses at BHIM and Samsung Wallet, until there is a real one of each.
+    ['both sides listed, yours first', 'Transaction Successful\n₹250\nFrom\nTEST PERSON\ntest@upi\nTo\nSHARMA STORE\nsharma@okaxis\nRRN 636412345678\n30 Dec 2026', { direction: 'out', paise: 25000, payee: 'SHARMA STORE', refs: ['636412345678'] }],
+    ['only says it worked', 'Payment successful\n₹250.00\nSHARMA STORE\nsharma@okaxis\n30 Dec 2026 6:42 pm\nUPI transaction ID\n636412345678\nHDFC Bank ••4821', { direction: 'out', paise: 25000, payee: 'SHARMA STORE', refs: ['636412345678'], digits: '4821', at }],
+    ['money received, saying so before both sides', 'Received\n₹400\nFrom\nAman Verma\nTo\nTEST PERSON\n30 Dec 2026', { direction: 'in', paise: 40000, payee: 'Aman Verma' }],
     ['still pending', 'Payment pending\n₹500\nPaid to\nAman\n30 Dec 2026', { pending: true }],
     ['cashback beside it', 'Paid to\nShop\n₹500\nCompleted\nYou won ₹21 cashback of ₹21', { paise: 50000 }],
   ])('%s', (_, text, want) => expect(payment(text)).toMatchObject(want));
