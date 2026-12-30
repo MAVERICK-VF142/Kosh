@@ -30,9 +30,11 @@ android {
             }
         }
     }
-    // Lint's HTML report crashes on this project, which hides what it found. Text works.
+    // Lint crashes while writing its SARIF report here, which hides what it found. Text works.
     lint {
         htmlReport false
+        xmlReport false
+        sarifReport false
         textReport true
     }
     buildTypes {
