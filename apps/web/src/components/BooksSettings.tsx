@@ -75,10 +75,15 @@ export function BooksSettings() {
         <Section title="Reminders">
           <Problem error={changeReminders.error} />
           <ul>
-            <Row title={reminding ? 'On' : 'Off'} detail="From your own book, around 9 in the morning">
+            <Row title={reminding ? 'On' : 'Off'} detail="Repeats and card bills, around 9 in the morning">
               <RowButton label={reminding ? 'Turn off' : 'Turn on'} about="reminders" disabled={changeReminders.isPending} onClick={() => changeReminders.mutate(!reminding)} />
             </Row>
           </ul>
+        </Section>
+      )}
+      {isApp && (
+        <Section title="Pictures you share">
+          <p className="py-3 text-muted">Kosh reads them on this phone and never uploads them. The reader is made by Google and may send Google usage details, such as your phone's model, speed and errors, but not the picture or what's in it.</p>
         </Section>
       )}
       <Section title="Your categories">

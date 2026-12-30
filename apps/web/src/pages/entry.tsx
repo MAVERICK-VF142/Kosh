@@ -5,8 +5,9 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Note, type NoteColour } from '../components/Note';
 import { RecoveryCode } from '../components/RecoveryCode';
 import { Button, Field, Problem } from '../components/ui';
+import { inbox, unread } from '../lib/inbox';
 import { cleanServer, readLink } from '../lib/address';
-import { api, ApiFailure, deviceName, getServer, isApp, setServer } from '../lib/api';
+import { api, ApiFailure, asksServer, deviceName, getServer, isApp, setServer } from '../lib/api';
 import { signedIn, signedOut } from '../lib/session';
 
 const stack: [string, NoteColour][] = [
@@ -38,11 +39,11 @@ const values = (e: FormEvent<HTMLFormElement>) => {
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
 };
 
-/** The app can use any Kosh server; the website only its own. */
+/** Only in an app built without a server of its own. */
 const ServerField = () =>
-  isApp && <Field label="Server address" name="server" defaultValue={getServer() ?? ''} inputMode="url" autoCapitalize="none" required />;
+  asksServer && <Field label="Server address" name="server" defaultValue={getServer() ?? ''} inputMode="url" autoCapitalize="none" required />;
 async function chooseServer(typed = '') {
-  if (!isApp) return;
+  if (!asksServer) return;
   // Only the test build made by CI may use a server without https, and only on the same machine.
   const server = import.meta.env.VITE_TRIAL && typed === 'http://localhost:4100' ? typed : cleanServer(typed);
   if (!server) throw new Error('Enter the server address, like kosh.example.com');
@@ -50,6 +51,17 @@ async function chooseServer(typed = '') {
 }
 
 const linkStyle = 'inline-flex min-h-12 items-center font-semibold underline underline-offset-4';
+
+/** Something was shared before signing in. */
+function SharedWaiting() {
+  const waiting = inbox.use().length;
+  const odd = unread.use();
+  return (
+    <p role="status" className="rounded-control border border-action p-4 font-semibold empty:hidden">
+      {waiting ? 'Your shared payment is waiting. Sign in to check it.' : odd?.say}
+    </p>
+  );
+}
 
 export function SignIn() {
   const go = useNavigate();
@@ -66,6 +78,7 @@ export function SignIn() {
   return (
     <Wallet title="Sign in to Kosh" intro="Your accounts, cards, cash and money you've lent, in one place.">
       <form onSubmit={(e) => login.mutate(values(e))} className="space-y-5">
+        <SharedWaiting />
         <ServerField />
         <Field label="Email" name="email" type="email" autoComplete="username" required />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />

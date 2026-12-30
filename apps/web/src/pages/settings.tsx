@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CopyButton, RecoveryCode } from '../components/RecoveryCode';
 import { BooksSettings } from '../components/BooksSettings';
 import { Button, ButtonLink, Field, Page, Problem, Row, RowButton, RowLink, Section, SubPage } from '../components/ui';
-import { api, getServer, isApp } from '../lib/api';
+import { api, asksServer, getServer } from '../lib/api';
 import { closeForGood, unsaved } from '../lib/books';
 import { queries, useSignedIn } from '../lib/session';
 import { store } from '../lib/store';
@@ -233,7 +233,7 @@ export function Settings() {
           <Row title="Recovery code">
             <RowLink label="Replace" about="recovery code" to="/settings/recovery-code" />
           </Row>
-          {isApp && <Row title="Server" detail={getServer() ?? ''} />}
+          {asksServer && <Row title="Server" detail={getServer() ?? ''} />}
         </ul>
       </Section>
       <Section title="Family">

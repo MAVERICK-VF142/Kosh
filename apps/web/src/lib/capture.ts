@@ -6,12 +6,14 @@ export interface Capture {
   id: string;
   payment: ReadPayment;
 }
-export type Taken = { capture: Capture } | { say: string };
+/** `secret`: a one-time code, which must not even be shown. */
+export type Taken = { capture: Capture } | { say: string; secret: boolean };
 
 export function takeText(text: string, now = Date.now()): Taken {
   const r = readPayment(text, now);
   if (r.kind === 'payment') return { capture: { id: newId(now), payment: r.payment } };
   return {
+    secret: r.kind === 'otp',
     say: {
       otp: 'That was a one-time code. Kosh threw it away.',
       request: "That's a request for money, not a payment. Share it again once it's paid.",

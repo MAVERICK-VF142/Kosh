@@ -1,7 +1,6 @@
-import type { Books, Day } from '@kosh/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { isApp } from './api';
-import { reminders, type Reminder } from './reminders';
+import type { Reminder } from './reminders';
 import { store } from './store';
 
 export const remindOn = store(isApp && localStorage.getItem('remind') === '1');
@@ -16,9 +15,8 @@ async function clear() {
 let last = '';
 let running: Promise<void> = Promise.resolve();
 /** Makes the phone's alarms agree with the books. Cheap when nothing changed. */
-export function remind(books: Books, today: Day): Promise<void> {
+export function remind(list: Reminder[], today: string): Promise<void> {
   if (!remindOn.get()) return running;
-  const list = reminders(books, today);
   const key = JSON.stringify([today, list]);
   if (key === last) return running;
   last = key;

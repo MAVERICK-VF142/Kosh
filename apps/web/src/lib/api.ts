@@ -9,13 +9,16 @@ import { cleanServer } from './address';
  */
 export const isApp = Capacitor.isNativePlatform();
 
+/** The published app belongs to one server and never asks for it. Without this, the person types one. */
 const BUILT_IN = cleanServer(import.meta.env.VITE_SERVER ?? '');
-let server = isApp ? (localStorage.getItem('server') ?? BUILT_IN) : location.origin;
+export const asksServer = isApp && !BUILT_IN;
+let server = isApp ? (BUILT_IN ?? localStorage.getItem('server')) : location.origin;
 let token: string | null = null;
 
 export const getServer = () => server;
 export async function setServer(next: string) {
   if (!isApp || next === server) return;
+  if (BUILT_IN) throw new Error('That link is for another Kosh server.');
   await forget(); // a token belongs to one server and is never sent to another
   server = next;
   localStorage.setItem('server', next);
@@ -24,6 +27,11 @@ export async function setServer(next: string) {
 /** Reads the saved token. Called once, before the first screen. */
 export async function restore(): Promise<Me | null> {
   if (!isApp) return null;
+  const before = localStorage.getItem('server');
+  if (BUILT_IN && before) {
+    if (before !== BUILT_IN) await forget(); // a token belongs to one server and is never sent to another
+    localStorage.removeItem('server');
+  }
   try {
     token = await SecureStorage.getItem('token');
     const me = token && (await SecureStorage.getItem('me'));

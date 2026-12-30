@@ -136,7 +136,7 @@ export function Home() {
     <Page title={monthName(month)} action={<><HideButton /><Avatar me={me} /></>}>
       {me.adminResetAt && <ResetNotice at={me.adminResetAt} />}
       <Clashes />
-      {books.accounts.size > 0 && <Inbox />}
+      <Inbox />
       {!ready ? (
         <p role="status" className="text-muted">{problem ?? 'Opening your books'}</p>
       ) : !books.accounts.size ? (

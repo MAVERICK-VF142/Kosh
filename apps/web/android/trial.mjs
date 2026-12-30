@@ -92,6 +92,7 @@ function encrypted(count) {
   return names;
 }
 
+const message = 'Sent Rs.75.50 From HDFC Bank A/C *4821 To SHARMA STORE On 30/12/26 Ref 636412345678';
 const quote = (s) => `'${s}'`;
 const share = (extras, type) => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`, '-a', 'android.intent.action.SEND', '-t', type, ...extras);
 
@@ -106,7 +107,10 @@ async function openRelease(apk) {
     return adb('shell', 'cat', '/sdcard/ui.xml').includes('Sign in to Kosh');
   }, 60);
   // Android names the app that crashed on the line after. Its own tools, like the one above, sometimes crash too.
-  const crash = adb('logcat', '-d').split('\n').filter((l) => l.includes(`Process: ${APP}`) || /Fatal signal .*kosh|Unable to load plugin|is not implemented/.test(l));
+  // The emulator sometimes drops its connection for a moment here, so this asks again. The log stays on the phone.
+  const log = await until('the log', () => adb('logcat', '-d'), 60);
+  await until('the release version is still running', () => adb('shell', 'pidof', APP).trim());
+  const crash = log.split('\n').filter((l) => l.includes(`Process: ${APP}`) || /Fatal signal .*kosh|Unable to load plugin|is not implemented/.test(l));
   if (crash.length) throw new Error(crash.join('\n'));
   step('the release version opens');
 }
@@ -123,11 +127,21 @@ async function run() {
   await shows('Add your first account');
   step('signed in');
 
-  await press('Add an account');
+  // Shared before there is an account: it must ask for one, then open the payment.
+  share(['--es', 'android.intent.extra.TEXT', quote(message)], 'text/plain');
+  await shows('Kosh read your payment');
   await type('Name', 'Trialbank');
   await type('Balance now', '1000');
   await press('Add');
+  await shows('Check and save');
+  await press("Don't save this one");
+  await press('Home');
   await shows('Trialbank');
+  share(['--es', 'android.intent.extra.TEXT', quote('hello')], 'text/plain');
+  await shows('Nothing to save');
+  await press('Back');
+  await until('the page closes', () => page(`location.pathname !== '/unread'`));
+  step('sharing always answers, with no account yet or no payment in it');
   await spend('100');
   await shows('₹900');
   step('saved an account and a payment');
@@ -161,7 +175,6 @@ async function run() {
   if (sent.length !== 2) throw new Error(`Expected 2 payments on the server, found ${sent.length}`);
   step('back online: each payment reached the server once');
 
-  const message = 'Sent Rs.75.50 From HDFC Bank A/C *4821 To SHARMA STORE On 30/12/26 Ref 636412345678';
   share(['--es', 'android.intent.extra.TEXT', quote(message)], 'text/plain');
   await shows('Check and save');
   await until('the amount is filled in', () => page(`document.querySelector('main input[inputmode=decimal]').value === '75.50'`));
@@ -239,21 +252,33 @@ async function run() {
 
   // A payment that repeats every week makes one alarm, and signing out removes it.
   const alarms = () => (adb('shell', 'dumpsys', 'alarm').match(/^\s*tag=\S*TimedNotificationPublisher/gm) ?? []).length;
-  await press('Home');
-  await press('Add a payment');
-  await type('Amount', '10');
-  await press('Groceries');
-  await page(`[...document.querySelectorAll('main button')].find((b) => b.textContent.includes('note or repeat')).click()`);
-  await until('the repeat choice', () => page(`(() => { const s = [...document.querySelectorAll('main select')].find((x) => [...x.options].some((o) => o.value === 'week')); if (!s) return false;
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'week'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`));
-  await press('Save');
-  await shows('Coming up');
+  const weekly = async () => {
+    await press('Home');
+    await press('Add a payment');
+    await type('Amount', '10');
+    await press('Groceries');
+    await page(`[...document.querySelectorAll('main button')].find((b) => b.textContent.includes('note or repeat')).click()`);
+    await until('the repeat choice', () => page(`(() => { const s = [...document.querySelectorAll('main select')].find((x) => [...x.options].some((o) => o.value === 'week')); if (!s) return false;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'week'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`));
+    await press('Save');
+    await shows('Coming up');
+  };
+  await weekly();
   adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
   const before = alarms();
   await press('Settings');
   await press('Turn on: reminders');
   await until('an alarm is set', () => alarms() > before);
   step('a repeating payment sets a reminder');
+
+  const own = alarms();
+  await press('Home');
+  await press('Kitchen');
+  await shows('Jointbank');
+  await weekly();
+  await until('an alarm for the family is set', () => alarms() > own);
+  await press('Settings');
+  step("the family's repeating payment sets one too");
 
   await press('Sign out');
   await until('signed out', () => page(`location.pathname === '/sign-in'`));

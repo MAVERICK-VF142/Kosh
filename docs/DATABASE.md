@@ -100,6 +100,8 @@ A `savedCard` record keeps a debit or credit card. The number, expiry, name on t
 
 A `repeat` record is a payment that comes again every week, month or year: its next day, and what it was last time. It never makes a payment by itself. Saving one time writes the payment and moves `nextOn` forward together. That payment's id is made from the repeat's id and the day, so two phones saving the same month's rent can't make two payments.
 
+The Android app can remind at about 9 in the morning: on the day of a repeat, and two days before a card bill, from the person's own book and their family's. The alarms are made on the phone and name no amounts. Everyone in a family with reminders on gets the family's.
+
 An app older than a record's kind keeps the record and doesn't show it.
 
 ## Budgets and safe to spend

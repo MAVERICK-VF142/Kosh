@@ -7,12 +7,17 @@ import { toast } from './ui-state';
 
 interface Shared {
   addListener(event: 'shared', tell: (data: { text: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'reading', tell: () => void): Promise<PluginListenerHandle>;
 }
 
 /** Payments shared with Kosh and not yet checked. Only on this device, sealed like the sign-in key. */
 export const inbox = store<readonly Capture[]>([]);
 /** Opened as soon as the books are ready. */
 export const arrived = store<string | null>(null);
+/** One that needs an account first: there's nowhere to put it yet. */
+export const homeless = store<string | null>(null);
+/** The last share that wasn't a payment, so the person hears why. `text` is what was read; never kept. */
+export const unread = store<{ say: string; text: string } | null>(null);
 
 function set(next: readonly Capture[]) {
   inbox.set(next);
@@ -27,9 +32,13 @@ export async function emptyInbox() {
 export function take(text: string): string | null {
   const taken = takeText(text);
   if ('say' in taken) return taken.say;
-  set([...inbox.get(), taken.capture]);
-  arrived.set(taken.capture.id);
+  keepIt(taken.capture);
   return null;
+}
+function keepIt(capture: Capture) {
+  unread.set(null);
+  set([...inbox.get(), capture]);
+  arrived.set(capture.id);
 }
 
 export async function listen() {
@@ -40,8 +49,12 @@ export async function listen() {
   } catch {
     await emptyInbox();
   }
-  await registerPlugin<Shared>('Shared').addListener('shared', ({ text }) => {
-    const say = take(text);
-    if (say) toast.set({ text: say });
+  const shared = registerPlugin<Shared>('Shared');
+  await shared.addListener('reading', () => toast.set({ text: 'Reading your picture' }));
+  await shared.addListener('shared', ({ text }) => {
+    toast.set(null);
+    const taken = takeText(text);
+    if ('say' in taken) unread.set({ say: taken.say, text: taken.secret ? '' : text.trim() });
+    else keepIt(taken.capture);
   });
 }
