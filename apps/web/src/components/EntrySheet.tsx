@@ -61,7 +61,7 @@ function Paste({ onClose }: { onClose: () => void }) {
   );
 }
 
-const text = (paise: number) => (paise ? String(paise / 100) : '');
+const text = (paise: number) => (paise ? (paise / 100).toFixed(paise % 100 ? 2 : 0) : '');
 
 /** What was used lately comes first. */
 function usual(books: Books): Form {

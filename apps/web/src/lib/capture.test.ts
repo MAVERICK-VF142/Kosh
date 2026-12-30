@@ -20,6 +20,10 @@ it('picks the account by its digits, or leaves it to the person', () => {
   expect(planFor(books(), p({ digits: '7777' }), '2026-12-31')).toMatchObject({ start: { account: '' } });
   expect(planFor(books(), p({ digits: null, on: null }), '2026-12-31')).toMatchObject({ start: { account: '', on: '2026-12-31' } });
 });
+it('with one bank account there is nothing to ask, unless the digits are another account\'s', () => {
+  const one = (digits: string | null) => ({ ...books(), accounts: new Map([[hdfc, account('HDFC', 'bank', digits)]]) });
+  expect([null, '4821', '9999'].map((d) => planFor(one(d), p(), '2026-12-31'))).toMatchObject([{ start: { account: hdfc } }, { start: { account: hdfc } }, { start: { account: '' } }]);
+});
 it('remembers the category, and knows people', () => {
   expect(planFor(books([['g', spent]]), p({ refs: [], payee: 'SHOP' }), '2026-12-31')).toMatchObject({ start: { category: 'rent' } });
   expect(planFor(books(), p({ payee: 'AMAN VERMA' }), '2026-12-31')).toMatchObject({ start: { type: 'move', account: hdfc, to: aman } });

@@ -35,8 +35,9 @@ export function planFor(books: Books, p: ReadPayment, today: string): Plan {
   const own = [...books.accounts].filter(([, a]) => mine.includes(a.kind) && !a.archived);
   const byDigits = p.digits ? own.filter(([, a]) => a.digits && (a.digits.endsWith(p.digits!) || p.digits!.endsWith(a.digits))) : [];
   const payable = own.filter(([, a]) => a.kind !== 'cash');
-  // Never a guess: the wrong account is worse than one more tap.
-  const account = byDigits.length === 1 ? byDigits[0]![0] : !p.digits && payable.length === 1 ? payable[0]![0] : '';
+  // Never a guess between several: the wrong account is worse than one more tap.
+  const only = payable.length === 1 && !(p.digits && payable[0]![1].digits) ? payable[0]![0] : '';
+  const account = byDigits.length === 1 ? byDigits[0]![0] : only;
 
   const on = p.on ?? today;
   const asGroup: Group = { on, at: p.at, payee: '', note: '', status: 'posted', refs: p.refs, refundOf: null, lines: [] };

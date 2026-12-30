@@ -7,18 +7,21 @@ import { useMemo, useState } from 'react';
 import { commit, useBooks } from '../lib/books';
 import { readStatementFile } from '../lib/statement-file';
 import { toast } from '../lib/ui-state';
-import { dayName, today } from '../lib/words';
+import { dayName, plainDay, today } from '../lib/words';
 import { Select } from './controls';
 import { Money } from './Money';
 import { Button, Problem, Sheet } from './ui';
 
-/** What a new line becomes: "c:food" is a category, "a:<id>" a move to or from that account, "skip" nothing. */
+/**
+ * What a new line becomes: "c:food" is a category, "a:<id>" a move to or from that account, "fix" a
+ * change to the balance only (the other side was before Kosh), "skip" nothing. */
 type Choice = string;
 
 function firstChoice(books: Books, account: string, l: StatementLine): Choice {
   if (/\b(atm|cash wdl|cash withdrawal|nwd|atw)\b/i.test(l.text)) {
     const cash = [...books.accounts].filter(([id, a]) => a.kind === 'cash' && !a.archived && id !== account);
-    if (cash.length === 1) return `a:${cash[0]![0]}`;
+    // Cash taken out before Cash starts in Kosh is already inside its starting balance.
+    if (cash.length === 1) return cash[0]![1].openingOn <= l.on ? `a:${cash[0]![0]}` : 'fix';
   }
   const kind = l.paise < 0 ? 'expense' : 'income';
   const shop = shopIn(l.text);
@@ -91,7 +94,7 @@ function Review({ id, table, columns, onClose }: { id: string; table: Table; col
           id: newId(),
           body: {
             on: l.on, at: null, payee: shopIn(l.text), note: l.text.slice(0, 500), status: 'posted', refs: l.refs, refundOf: null,
-            lines: [{ from, to, paise: Math.abs(l.paise), category: other ? null : picked.slice(2), adjustment: false }],
+            lines: [{ from, to, paise: Math.abs(l.paise), category: picked.startsWith('c:') ? picked.slice(2) : null, adjustment: picked === 'fix' }],
           },
         };
       });
@@ -112,7 +115,7 @@ function Review({ id, table, columns, onClose }: { id: string; table: Table; col
   return (
     <div className="space-y-5">
       <p>
-        {dayName(lines[0]!.on)} to {dayName(last.on)}. {have.size} already in Kosh, <strong>{fresh.length} new</strong>.
+        {plainDay(lines[0]!.on)} to {plainDay(last.on)}. {have.size} already in Kosh, <strong>{fresh.length} new</strong>.
         {early > 0 && ` ${early} from before ${account.name} starts in Kosh are left out.`}
       </p>
       {adds === false && <p className="rounded-control border border-alert p-4 font-semibold">The balances in this file don't follow from its amounts. A row may be missing or read wrong, so check the amounts below.</p>}
@@ -139,12 +142,13 @@ function Review({ id, table, columns, onClose }: { id: string; table: Table; col
                     ))}
                 </optgroup>
                 <optgroup label={l.paise < 0 ? 'Moved to' : 'Moved from'}>
-                  {others.map(([other, a]) => (
+                  {others.filter(([, a]) => a.openingOn <= l.on).map(([other, a]) => (
                     <option key={other} value={`a:${other}`}>
                       {a.name}
                     </option>
                   ))}
                 </optgroup>
+                <option value="fix">{l.paise < 0 ? "Don't count as spending" : "Don't count as income"}</option>
                 <option value="skip">Leave out</option>
               </select>
             </div>
@@ -153,7 +157,7 @@ function Review({ id, table, columns, onClose }: { id: string; table: Table; col
       </ul>
       {gap !== null && (
         <p role="status" className="font-semibold">
-          {gap === 0 ? `After this, ${account.name} matches the bank on ${dayName(last.on)}.` : <>After this, Kosh and the bank differ by <Money paise={Math.abs(gap)} /> on {dayName(last.on)}.</>}
+          {gap === 0 ? `After this, ${account.name} matches the bank on ${plainDay(last.on)}.` : <>After this, Kosh and the bank differ by <Money paise={Math.abs(gap)} /> on {plainDay(last.on)}.</>}
         </p>
       )}
       <Problem error={save.error} />
