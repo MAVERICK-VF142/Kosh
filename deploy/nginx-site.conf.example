@@ -1,3 +1,7 @@
+# Behind Cloudflare's proxy (orange cloud), also add inside `server`, or everyone shares one address
+# and one person's wrong passwords lock out the rest:
+#   set_real_ip_from <each range from https://www.cloudflare.com/ips/>;
+#   real_ip_header CF-Connecting-IP;
 server {
     server_name kosh.example.com;
     listen 80;

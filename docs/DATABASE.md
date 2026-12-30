@@ -1,5 +1,7 @@
 # Database
 
+> **Changed on 30 December 2026.** The money rules below still hold, but accounts, categories, payments and checkpoints are now stored as whole, versioned records in one `records` table, not a table each. Their shape and rules live in `packages/core/src/records.ts` and `books.ts`, used by the app and the server alike. `revisions` keeps every version, and `ops` makes a change sent twice count once. Balances are never stored.
+
 SQLite in WAL mode, foreign keys on.
 
 ## Rules
