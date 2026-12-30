@@ -23,6 +23,8 @@ export interface ReadPayment {
   amountOr: number | null;
   payee: string;
   upiId: string | null;
+  /** What was written with the payment, unless it's only the app's own words. */
+  note: string;
   /** Null when the text has no date. */
   on: Day | null;
   at: number | null;
@@ -196,6 +198,14 @@ function readPayee(text: string, direction: 'out' | 'in'): string {
   return credited && isName(tidy(credited[1]!)) ? tidy(credited[1]!) : '';
 }
 
+function readNote(text: string): string {
+  const lines = text.split('\n').map((l) => l.trim());
+  const at = lines.findIndex((l) => /^(remarks?|notes?|message)\s*:?$/i.test(l));
+  // BHIM has two columns: "From UPI ID" beside "Remarks", and under them the ID beside the remark.
+  const found = at >= 0 ? lines[at + (/upi id$/i.test(lines[at - 1] ?? '') ? 2 : 1)] : /^(?:remarks?|notes?|message)\s*:\s*(.+)$/im.exec(text)?.[1]?.trim();
+  return found && !/\bupi\b|paid super fast|view history|share receipt|credited account|@|^\W*$|^(na|nil|none|payment)$/i.test(found) ? found.slice(0, 100) : '';
+}
+
 function readRefs(text: string): string[] {
   const refs = new Set<string>();
   const labelled = /(?:utr|rrn|ref(?:erence)?(?:\s*(?:no|number|id))?|upi|transaction id)\b[^\d\n]{0,30}\n?[^\d\n]{0,20}(\d{12})(?!\d)/gi;
@@ -232,6 +242,7 @@ export function readPayment(input: string, now: number): Reading {
     amountOr: amount.or ?? null,
     payee: readPayee(text, direction),
     upiId: UPI_ID.exec(text)?.[1]?.toLowerCase() ?? null,
+    note: readNote(text),
     on,
     at: on && time ? Date.parse(`${on}T${time}:00+05:30`) : null,
     refs: readRefs(text),

@@ -66,7 +66,7 @@ export function planFor(books: Books, p: ReadPayment, today: string): Plan {
     return { join: twin.id, start: { type: 'move', account: from, to, paise: p.paise, category: '', on: before.on } };
   }
 
-  const start: FormStart = { paise: p.paise, account, on, payee: p.payee, pending: p.pending };
+  const start: FormStart = { paise: p.paise, account, on, payee: p.payee, note: p.note ?? '', pending: p.pending };
   if (p.toDigits) {
     const to = withDigits(p.toDigits);
     return { start: { ...start, type: 'move', payee: '', to: to.length === 1 && to[0]![0] !== account ? to[0]![0] : '' } };
@@ -75,5 +75,5 @@ export function planFor(books: Books, p: ReadPayment, today: string): Plan {
   const person = name && [...books.accounts].find(([, a]) => a.kind === 'person' && key(a.name) === name)?.[0];
   if (person) return { start: { ...start, type: 'move', payee: '', ...(p.direction === 'out' ? { to: person } : { account: person, to: account }) } };
   const kind = p.direction === 'out' ? 'expense' : 'income';
-  return { start: { ...start, type: p.direction, category: rememberedCategory(books, p.payee, kind) ?? '' } };
+  return { start: { ...start, type: p.direction, category: rememberedCategory(books, p.payee, kind, `${p.upiId ?? ''} ${p.note ?? ''}`) ?? '' } };
 }

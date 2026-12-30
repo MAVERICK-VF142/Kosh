@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fromGroup, toLines, type Form } from './form';
+import { missing, fromGroup, toLines, type Form } from './form';
 
 const base: Form = { type: 'out', paise: 120_000, account: 'card', to: '', category: 'food', shares: [], charge: { paise: 0, category: 'fees' }, on: '2026-12-30', payee: 'Dinner', note: '', pending: false };
 const people = new Set(['aman', 'riya']);
@@ -25,7 +25,10 @@ it('keeps the total when split, and says what is missing', () => {
   const says = (c: Partial<Form>, text: string) => expect(() => toLines({ ...base, ...c })).toThrow(text);
   says({ paise: 0 }, 'above zero');
   says({ account: '' }, 'account');
-  says({ category: '' }, 'category');
+  says({ category: '' }, 'what this was for');
+  says({ on: '' }, 'day');
+  expect(Object.keys(missing({ ...base, paise: 0, account: '', category: '' }))).toEqual(['amount', 'account', 'category']);
+  expect(missing(base)).toEqual({});
   says({ shares: [{ person: 'aman', paise: 200_000 }] }, 'more than');
   says({ shares: [{ person: 'aman', paise: 1 }, { person: 'aman', paise: 1 }] }, 'one part');
   says({ type: 'move', to: 'card' }, 'different');

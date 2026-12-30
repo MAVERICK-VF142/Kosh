@@ -56,12 +56,18 @@ export function Field({ label, hint, ...rest }: InputHTMLAttributes<HTMLInputEle
   );
 }
 
-/** Always on the page, so screen readers hear the message when it appears. */
-export const Problem = ({ error }: { error: Error | null }) => (
-  <p role="alert" className="font-semibold text-alert empty:hidden">
-    {error?.message}
-  </p>
-);
+/** Always on the page, so screen readers hear the message when it appears. It also comes into view. */
+export function Problem({ error }: { error: Error | null }) {
+  const place = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) place.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
+  return (
+    <p ref={place} role="alert" className="scroll-my-28 font-semibold text-alert empty:hidden">
+      {error?.message}
+    </p>
+  );
+}
 
 /** A page for one thing to do. The arrow leads back to where it was opened. */
 export function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {

@@ -3,13 +3,14 @@ import {
   type Books, type Category, type Change, type Group, type Repeat,
 } from '@kosh/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Plus, X } from 'lucide-react';
+import { CircleAlert, Plus, X } from 'lucide-react';
 import { Link, Navigate } from '@tanstack/react-router';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { api, isApp } from '../lib/api';
 import { bookPath, commit, commitBoth, useBooks } from '../lib/books';
 import type { Capture } from '../lib/capture';
-import { fromGroup, toLines, type Form, type FormStart } from '../lib/form';
+import { fromGroup, missing, toLines, type Form, type FormStart, type Place } from '../lib/form';
 import { done, pickPicture, take } from '../lib/inbox';
 import { unshare, useShare } from '../lib/share';
 import { draft, toast, type Draft } from '../lib/ui-state';
@@ -124,6 +125,26 @@ function CategoryPick({ kind, value, onChange, label }: { kind: Category['kind']
   );
 }
 
+/** Part of the page, with what's missing written right under it. */
+const Spot = ({ say, children }: { say?: string | false; children: ReactNode }) => (
+  <div data-missing={say ? '' : undefined} className={say ? 'scroll-mt-6 rounded-control outline-2 outline-offset-8 outline-alert' : ''}>
+    {children}
+    {say && (
+      <p className="mt-2 flex items-start gap-2 font-semibold text-alert">
+        <CircleAlert aria-hidden="true" size={20} className="mt-0.5 shrink-0" />
+        {say}
+      </p>
+    )}
+  </div>
+);
+/** Goes to the first thing that's missing. */
+function goToMissing() {
+  const place = document.querySelector<HTMLElement>('[data-missing]');
+  place?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  place?.querySelector<HTMLElement>('input:not([type=radio]), select, input')?.focus({ preventScroll: true });
+}
+const placeNames: Record<Place, string> = { amount: 'the amount', category: 'what it was for', account: 'the account', to: 'where it went', shares: 'the split', on: 'the date' };
+
 function Editor({ start, id, before, capture, repeat, onClose }: { start: FormStart; id?: string; before?: Group; capture?: Capture; repeat?: Draft['repeat']; onClose: () => void }) {
   const seen = capture?.payment;
   const books = useBooks();
@@ -134,6 +155,7 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
   const [more, setMore] = useState(Boolean((id || capture || repeat) && (form.payee || form.note || form.pending)));
   const [every, setEvery] = useState<Repeat['every'] | ''>('');
   const [sure, setSure] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
   const family = useShare();
   const [shared, setShared] = useState(() => {
     if (!family) return false;
@@ -147,6 +169,16 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
     setSure(null);
   };
   const people = [...books.accounts].filter(([, a]) => a.kind === 'person' && !a.archived);
+
+  const loose = (value: string) => parseRupees(value) ?? 0;
+  const bad = (value: string) => Boolean(value.trim()) && parseRupees(value) === null;
+  const gaps = missing({ ...form, paise: loose(amount), shares: shares.map((s) => ({ person: s.person, paise: loose(s.amount) })) });
+  if (bad(amount)) gaps.amount = "Kosh can't read that amount. Type it like 249.50";
+  if (form.type === 'out' && shares.some((s) => bad(s.amount))) gaps.shares = "Kosh can't read one of the parts. Type it like 249.50";
+  const order = (['amount', 'category', 'account', 'to', 'shares', 'on'] as const).filter((p) => gaps[p]);
+  const say = (place: Place) => tried && gaps[place];
+  const names = order.map((p) => (p === 'category' && form.type === 'in' ? 'what kind of money it is' : placeNames[p]));
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
   const read = (value: string, what: string) => {
     if (!value.trim()) return 0;
@@ -235,12 +267,19 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
     <SubPage title={capture ? (id ? 'Both halves of a transfer' : 'Check and save') : id ? 'Edit' : repeat ? 'Check and save' : 'Add'} onBack={onClose}>
       <form
         className="space-y-5"
+        noValidate
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
+          if (order.length) {
+            flushSync(() => (setTried(true), setMore((m) => m || Boolean(gaps.on))));
+            return goToMissing();
+          }
           if (!save.isPending && !save.data) save.mutate(sure);
         }}
       >
-        <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id && !capture} required />
+        <Spot say={say('amount')}>
+          <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id && !capture} required />
+        </Spot>
         {seen?.amountOr && (
           <Choices
             look="chips"
@@ -260,45 +299,60 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
             ['move', 'Moved'],
           ]}
         />
-        {form.type === 'out' && <CategoryPick kind="expense" label="For" value={form.category} onChange={(category) => set({ category })} />}
-        {form.type === 'in' && <CategoryPick kind="income" label="As" value={form.category} onChange={(category) => set({ category })} />}
-        <AccountSelect label={form.type === 'in' ? 'Into' : 'From'} value={form.account} onChange={(account) => set({ account })} />
-        {form.type === 'move' && <AccountSelect label="To" value={form.to} not={form.account} onChange={(to) => set({ to })} />}
+        {form.type !== 'move' && (
+          <Spot say={say('category')}>
+            {form.type === 'out' ? (
+              <CategoryPick key="out" kind="expense" label="What was it for?" value={form.category} onChange={(category) => set({ category })} />
+            ) : (
+              <CategoryPick key="in" kind="income" label="What kind of money is it?" value={form.category} onChange={(category) => set({ category })} />
+            )}
+          </Spot>
+        )}
+        <Spot say={say('account')}>
+          <AccountSelect label={form.type === 'in' ? 'Into which account?' : 'From which account?'} value={form.account} onChange={(account) => set({ account })} />
+        </Spot>
+        {form.type === 'move' && (
+          <Spot say={say('to')}>
+            <AccountSelect label="To which account or person?" value={form.to} not={form.account} onChange={(to) => set({ to })} />
+          </Spot>
+        )}
 
         {form.type === 'out' && people.length > 0 && (
-          <fieldset className="space-y-3">
-            <legend className="mb-2 font-semibold">Split</legend>
-            {shares.map((s, i) => (
-              <div key={i} className="flex items-end gap-2">
-                <div className="min-w-0 flex-1">
-                  <AccountSelect label="Person" value={s.person} only={['person']} onChange={(person) => setShares(shares.map((x, j) => (j === i ? { ...x, person } : x)))} />
+          <Spot say={say('shares')}>
+            <fieldset className="space-y-3">
+              <legend className="mb-2 font-semibold">Split</legend>
+              {shares.map((s, i) => (
+                <div key={i} className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <AccountSelect label="Person" value={s.person} only={['person']} onChange={(person) => setShares(shares.map((x, j) => (j === i ? { ...x, person } : x)))} />
+                  </div>
+                  <div className="w-28 shrink-0">
+                    <AmountField label="Their part" value={s.amount} onChange={(e) => setShares(shares.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                  </div>
+                  <button type="button" aria-label="Remove this part" className="grid h-14 w-10 shrink-0 place-items-center" onClick={() => setShares(shares.filter((_, j) => j !== i))}>
+                    <X aria-hidden="true" size={20} />
+                  </button>
                 </div>
-                <div className="w-28 shrink-0">
-                  <AmountField label="Their part" value={s.amount} onChange={(e) => setShares(shares.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-                </div>
-                <button type="button" aria-label="Remove this part" className="grid h-14 w-10 shrink-0 place-items-center" onClick={() => setShares(shares.filter((_, j) => j !== i))}>
-                  <X aria-hidden="true" size={20} />
+              ))}
+              <div className="flex flex-wrap gap-x-5">
+                <button type="button" className="inline-flex min-h-12 items-center gap-2 font-semibold" onClick={() => setShares([...shares, { person: '', amount: '' }])}>
+                  <Plus aria-hidden="true" size={20} /> {shares.length ? 'Another person' : 'Someone owes me a part'}
                 </button>
+                {shares.length > 0 && (
+                  <button
+                    type="button"
+                    className="min-h-12 font-semibold underline underline-offset-4"
+                    onClick={() => {
+                      const parts = splitEvenly(parseRupees(amount) ?? 0, shares.length + 1);
+                      setShares(shares.map((s, i) => ({ ...s, amount: text(parts[i + 1]!) })));
+                    }}
+                  >
+                    Split equally
+                  </button>
+                )}
               </div>
-            ))}
-            <div className="flex flex-wrap gap-x-5">
-              <button type="button" className="inline-flex min-h-12 items-center gap-2 font-semibold" onClick={() => setShares([...shares, { person: '', amount: '' }])}>
-                <Plus aria-hidden="true" size={20} /> {shares.length ? 'Another person' : 'Someone owes me a part'}
-              </button>
-              {shares.length > 0 && (
-                <button
-                  type="button"
-                  className="min-h-12 font-semibold underline underline-offset-4"
-                  onClick={() => {
-                    const parts = splitEvenly(parseRupees(amount) ?? 0, shares.length + 1);
-                    setShares(shares.map((s, i) => ({ ...s, amount: text(parts[i + 1]!) })));
-                  }}
-                >
-                  Split equally
-                </button>
-              )}
-            </div>
-          </fieldset>
+            </fieldset>
+          </Spot>
         )}
 
         {family && form.type === 'out' && (
@@ -313,7 +367,9 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
 
         {more ? (
           <div className="space-y-5">
-            <Field label="Date" type="date" value={form.on} max="2099-12-31" onChange={(e) => set({ on: e.target.value })} required />
+            <Spot say={say('on')}>
+              <Field label="Date" type="date" value={form.on} max="2099-12-31" onChange={(e) => set({ on: e.target.value })} required />
+            </Spot>
             <Field label={form.type === 'in' ? 'Who from' : 'Shop or person'} value={form.payee} maxLength={120} autoComplete="off" onChange={(e) => set({ payee: e.target.value })} />
             {form.type === 'move' && (
               <div className="grid grid-cols-2 gap-3">
@@ -360,11 +416,17 @@ function Editor({ start, id, before, capture, repeat, onClose }: { start: FormSt
           </button>
         )}
 
-        <p role="alert" className="rounded-control border border-alert p-4 font-semibold empty:hidden">
-          {sure}
-        </p>
-        <Problem error={save.error} />
+        {/* Beside the button, which is always on screen, so nothing has to be looked for. */}
         <Bottom>
+          <p role="alert" className="mb-2 rounded-control border border-alert p-4 font-semibold empty:hidden">
+            {!order.length && sure}
+          </p>
+          <Problem error={order.length ? null : save.error} />
+          {order.length > 0 && (tried || capture) && (
+            <button type="button" className="mb-1 min-h-12 w-full text-left font-semibold underline underline-offset-4" onClick={() => (flushSync(() => setTried(true)), goToMissing())}>
+              Still needed: {list}
+            </button>
+          )}
           <Button type="submit" busy={save.isPending} className="w-full">
             {sure ? 'Save anyway' : 'Save'}
           </Button>

@@ -252,10 +252,6 @@ async function run() {
   const read = await page(`[...document.querySelectorAll('main input')].map((i) => i.value).join(' | ')`);
   console.log(`  read from the picture: ${read}`);
   const typed = () => page(`document.querySelector('main input[inputmode=decimal]').value`);
-  if ((await typed()) === '') {
-    console.log('  the amount was unclear, so it asks');
-    await press('₹24.50');
-  }
   if ((await typed()) !== '24.50' || !read.includes('Tea Stall') || !read.includes('2026-12-30')) throw new Error('The picture was read wrong');
   await press("Don't save this one");
   step('a shared picture is read on the phone');
@@ -265,10 +261,6 @@ async function run() {
   await shows('Check and save');
   const wallet = await page(`[...document.querySelectorAll('main input')].map((i) => i.value).join(' | ')`);
   console.log(`  read from the wallet picture: ${wallet}`);
-  if ((await typed()) === '') {
-    console.log('  the amount was unclear, so it asks');
-    await press('₹1,140');
-  }
   if ((await typed()).replace(',', '').replace(/\.00$/, '') !== '1140' || !wallet.includes('SHARMA STORE') || !wallet.includes('2026-12-30')) throw new Error(`The wallet picture was read wrong: ${wallet} (${await typed()})`);
   await press("Don't save this one");
   step('a receipt like Samsung Wallet is read on the phone');

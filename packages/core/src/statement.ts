@@ -206,22 +206,25 @@ export function shopIn(text: string): string {
 
 const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const famous: [RegExp, string][] = [
-  [/swiggy instamart|instamart|blinkit|zepto|bigbasket|dmart|grofers|jiomart|reliance fresh|more retail/, 'groceries'],
-  [/swiggy|zomato|dominos|mcdonald|kfc|starbucks|restaurant|cafe|bakery|eatclub/, 'food'],
-  [/uber|\bola\b|rapido|irctc|redbus|makemytrip|indigo|air india|goibibo|metro|fastag/, 'travel'],
-  [/petrol|hpcl|bpcl|indian ?oil|iocl|fuel|shell/, 'fuel'],
+  [/swiggy instamart|instamart|blinkit|zepto|bigbasket|dmart|grofers|jiomart|reliance fresh|more retail|kirana|grocer|general store|provision|supermarket|vegetable|\bmilk\b|dairy/, 'groceries'],
+  [/swiggy|zomato|dominos|mcdonald|kfc|starbucks|restaurant|cafe|bakery|eatclub|biryani|dhaba|chicken|pizza|burger|\btea\b|chai|coffee|snacks|sweets|juice|lunch|dinner|breakfast|canteen|tiffin/, 'food'],
+  [/uber|\bola\b|rapido|irctc|redbus|makemytrip|indigo|air india|goibibo|metro|fastag|\b(auto|cab|taxi|bus|train|parking|toll)\b/, 'travel'],
+  [/petrol|hpcl|bpcl|indian ?oil|iocl|fuel|shell|filling station|service station|diesel/, 'fuel'],
   [/amazon|flipkart|myntra|ajio|meesho|nykaa|croma|decathlon/, 'shopping'],
-  [/airtel|\bjio\b|vodafone|\bvi\b|bsnl|electricity|bescom|tpddl|bses|tata power|recharge|broadband|\bgas\b/, 'bills'],
-  [/apollo|pharmeasy|1mg|netmeds|medplus|hospital|clinic|pharmacy|medical/, 'health'],
+  [/airtel|\bjio\b|vodafone|\bvi\b|bsnl|electricity|bescom|tpddl|bses|tata power|recharge|prepaid|postpaid|jiomobility|broadband|\bgas\b/, 'bills'],
+  [/apollo|pharmeasy|1mg|netmeds|medplus|hospital|clinic|pharmacy|medical|medicine|chemist|diagnostic|dental/, 'health'],
   [/netflix|spotify|hotstar|youtube|google play|icloud|openai|anthropic/, 'subscriptions'],
-  [/bookmyshow|pvr|inox/, 'fun'],
+  [/bookmyshow|pvr|inox|cinema|movie/, 'fun'],
+  [/school|college|tuition|coaching|university/, 'education'],
+  [/salon|parlou?r|barber|haircut/, 'personal'],
+  [/\brent\b/, 'rent'],
   [/\bsalary\b|payroll/, 'salary'],
   [/interest (paid|credit|earned)|int\.? ?pd|credit interest|sb int/, 'interest-earned'],
   [/cashback/, 'cashback'],
 ];
 
-/** What you last chose for this shop, then a short list of well-known ones. Null when it's a guess. */
-export function rememberedCategory(books: Books, payee: string, kind: 'expense' | 'income'): string | null {
+/** What you last chose for this shop, then a short list of well-known ones. Null when it's a guess. `hints` is anything else known, like a note. */
+export function rememberedCategory(books: Books, payee: string, kind: 'expense' | 'income', hints = ''): string | null {
   const wanted = key(payee);
   const fits = (id: string) => categoryOf(books, id)?.kind === kind && !categoryOf(books, id)!.archived;
   if (wanted) {
@@ -233,6 +236,6 @@ export function rememberedCategory(books: Books, payee: string, kind: 'expense' 
     }
     if (chosen) return chosen;
   }
-  const known = famous.find(([p]) => p.test(payee.toLowerCase()))?.[1];
+  const known = famous.find(([p]) => p.test(`${payee} ${hints}`.toLowerCase()))?.[1];
   return known && fits(known) ? known : null;
 }
