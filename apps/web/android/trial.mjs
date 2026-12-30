@@ -105,7 +105,8 @@ async function openRelease(apk) {
     adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
     return adb('shell', 'cat', '/sdcard/ui.xml').includes('Sign in to Kosh');
   }, 60);
-  const crash = adb('logcat', '-d').split('\n').filter((l) => /FATAL EXCEPTION|Unable to load plugin|is not implemented/.test(l));
+  // Android names the app that crashed on the line after. Its own tools, like the one above, sometimes crash too.
+  const crash = adb('logcat', '-d').split('\n').filter((l) => l.includes(`Process: ${APP}`) || /Fatal signal .*kosh|Unable to load plugin|is not implemented/.test(l));
   if (crash.length) throw new Error(crash.join('\n'));
   step('the release version opens');
 }
