@@ -106,7 +106,10 @@ async function openRelease(apk) {
     return adb('shell', 'cat', '/sdcard/ui.xml').includes('Sign in to Kosh');
   }, 60);
   // Android names the app that crashed on the line after. Its own tools, like the one above, sometimes crash too.
-  const crash = adb('logcat', '-d').split('\n').filter((l) => l.includes(`Process: ${APP}`) || /Fatal signal .*kosh|Unable to load plugin|is not implemented/.test(l));
+  // The emulator sometimes drops its connection for a moment here, so this asks again. The log stays on the phone.
+  const log = await until('the log', () => adb('logcat', '-d'), 60);
+  await until('the release version is still running', () => adb('shell', 'pidof', APP).trim());
+  const crash = log.split('\n').filter((l) => l.includes(`Process: ${APP}`) || /Fatal signal .*kosh|Unable to load plugin|is not implemented/.test(l));
   if (crash.length) throw new Error(crash.join('\n'));
   step('the release version opens');
 }
