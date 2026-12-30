@@ -114,6 +114,7 @@ A family is a second book that several people share. It has its own tables (`fam
 
 - **Everyone in it sees and changes all of it.** Nobody sees another person's own book. Saved cards are refused.
 - One family each. The owner invites with a code that works once, for a week, and can remove people. Removing someone cancels every unused code.
+- **Paid for the family:** a payment from someone's own account can also be put in the family's book, with the same id, as paid by them. They are a person account there (its id is their user id), so the family owes them until it pays them back. Only the shop, amount, category and day are copied. Editing, refunding or deleting it in their own book does the same in the family's; a change made in the family's book stays there. See `packages/core/src/family.ts`.
 - `revisions.device` holds the person's name, so each payment shows who added or changed it.
 - When the owner leaves, whoever joined first after them takes over. When the last person leaves, the book is deleted.
 - A phone keeps each book in its own encrypted file, named after the person and the family. Someone who was removed loses the copy when their phone next reaches the server; until then they can read what it last held.

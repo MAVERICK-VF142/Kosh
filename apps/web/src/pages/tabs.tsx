@@ -129,6 +129,7 @@ export function Activity() {
 }
 
 export function People() {
+  const ours = which.use() === 'family';
   const { books } = useOpen();
   const now = balances(books);
   const people = [...books.accounts].filter(([id, a]) => a.kind === 'person' && (!a.archived || now.get(id))).sort(([a], [b]) => Math.abs(now.get(b) ?? 0) - Math.abs(now.get(a) ?? 0));
@@ -146,11 +147,11 @@ export function People() {
           <>
             <dl className="mb-6 flex flex-wrap gap-x-8 gap-y-2">
               <div>
-                <dt className="text-sm text-muted">Owed to you</dt>
+                <dt className="text-sm text-muted">{ours ? 'Owed to the family' : 'Owed to you'}</dt>
                 <dd className="text-3xl"><Money paise={owed} /></dd>
               </div>
               <div>
-                <dt className="text-sm text-muted">You owe</dt>
+                <dt className="text-sm text-muted">{ours ? 'The family owes' : 'You owe'}</dt>
                 <dd className="text-3xl"><Money paise={owe} /></dd>
               </div>
             </dl>
@@ -163,7 +164,7 @@ export function People() {
                       <span className="min-w-0 truncate font-semibold">{a.name}</span>
                       <span className="shrink-0 text-right">
                         {paise === 0 ? <span className="text-muted">Settled</span> : <Money paise={Math.abs(paise)} className="text-lg" />}
-                        {paise !== 0 && <span className="block text-sm text-muted">{paise > 0 ? 'owes you' : 'you owe'}</span>}
+                        {paise !== 0 && <span className="block text-sm text-muted">{paise > 0 ? (ours ? 'owes the family' : 'owes you') : ours ? 'paid for the family' : 'you owe'}</span>}
                       </span>
                     </Link>
                   </li>
