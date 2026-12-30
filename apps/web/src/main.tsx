@@ -16,6 +16,7 @@ import * as family from './pages/family';
 import * as forms from './pages/forms';
 import { BudgetPage, BudgetsPage, SafePage } from './pages/plan';
 import { RepeatPage, RepeatsPage } from './pages/repeats';
+import { UnreadPage } from './pages/unread';
 import { Settings } from './pages/settings';
 import { AccountPage } from './pages/account';
 import { Home } from './pages/home';
@@ -74,6 +75,7 @@ const router = createRouter({
       createRoute({ getParentRoute: () => inside, path: '/settings/authenticator', component: forms.AuthenticatorPage }),
       createRoute({ getParentRoute: () => inside, path: '/settings/recovery-code', component: forms.RecoveryCodePage }),
       createRoute({ getParentRoute: () => inside, path: '/settings/delete-account', component: forms.DeleteAccountPage }),
+      createRoute({ getParentRoute: () => inside, path: '/unread', component: UnreadPage }),
       createRoute({ getParentRoute: () => inside, path: '/family', component: family.FamilyPage }),
       createRoute({ getParentRoute: () => inside, path: '/family/join', component: family.JoinFamilyPage }),
       createRoute({ getParentRoute: () => inside, path: '/family/invite', component: family.InvitePage }),

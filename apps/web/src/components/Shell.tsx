@@ -5,12 +5,13 @@ import { lookAt, openBooks, openFamily, startAgain, useFamilyBook, useMine, useO
 import { isApp } from '../lib/api';
 import { useSignedIn } from '../lib/session';
 import { planFor } from '../lib/capture';
-import { arrived, done, inbox } from '../lib/inbox';
+import { arrived, done, homeless, inbox, unread } from '../lib/inbox';
 import { remind, remindOn, tapped } from '../lib/remind';
 import { allReminders } from '../lib/reminders';
 import { useAddPayment } from '../lib/nav';
 import { toast } from '../lib/ui-state';
 import { today } from '../lib/words';
+import { Money } from './Money';
 import { Toast } from './Toast';
 import { Button } from './ui';
 
@@ -39,11 +40,28 @@ function useArrivals(path: string) {
   const go = useNavigate();
   const { books, ready } = useOpen();
   const id = arrived.use();
+  const waits = homeless.use();
+  const odd = unread.use();
   useEffect(() => {
-    if (!id || !ready || !books.accounts.size) return;
+    if (odd) void go({ to: '/unread' }); // only when a new one comes, so leaving the page works
+  }, [odd, go]);
+  // Once there's an account and its page has closed, the payment opens.
+  useEffect(() => {
+    if (!waits || !books.accounts.size || path === '/accounts/new') return;
+    homeless.set(null);
+    arrived.set(waits);
+  }, [waits, books, path]);
+  useEffect(() => {
+    if (!id || !ready) return;
+    // Someone's own payment, shared while an empty family book was on screen.
+    if (!books.accounts.size && which.get() === 'family') return lookAt('mine');
     arrived.set(null);
     const capture = inbox.get().find((c) => c.id === id);
     if (!capture) return;
+    if (!books.accounts.size) {
+      homeless.set(id);
+      return void go({ to: '/accounts/new' });
+    }
     const plan = planFor(books, capture.payment, today());
     // Takes the place of a page that was only on the way here.
     const replace = path === '/paste' || path === '/add';
@@ -74,6 +92,23 @@ function useReminders() {
     lookAt(page.family ? 'family' : 'mine');
     void go({ to: page.to, params: { id: page.id } });
   }, [page, go]);
+}
+
+/** Why the page for a new account opened after sharing a payment. */
+function FirstAnAccount() {
+  const id = homeless.use();
+  const payment = inbox.use().find((c) => c.id === id)?.payment;
+  if (!payment) return null;
+  const out = payment.direction === 'out';
+  return (
+    <p role="status" className="mb-5 rounded-control border border-action p-4">
+      <span className="block font-semibold">
+        Kosh read your payment{payment.amountSure && <>: <Money paise={payment.paise} /></>}
+        {payment.payee && ` ${out ? 'to' : 'from'} ${payment.payee}`}
+      </span>
+      First add the account it {out ? 'was paid from' : 'came into'}. The payment opens next.
+    </p>
+  );
 }
 
 function Stuck() {
@@ -139,6 +174,7 @@ export function Shell() {
       <main className={`mx-auto max-w-xl px-5 pt-[calc(1rem+var(--top))] ${tabbed ? 'pb-[calc(8rem+var(--bottom))]' : 'pb-[calc(1.5rem+var(--bottom))]'} lg:pt-12 lg:pb-12`}>
         {family && <WhichBook name={family.name} choose={path === '/'} />}
         <Waiting />
+        {path === '/accounts/new' && <FirstAnAccount />}
         {stuck ? <Stuck /> : <Outlet />}
       </main>
       <div aria-hidden="true" className={`${tabbed ? '' : 'hidden'} pointer-events-none fixed inset-x-0 bottom-0 h-[calc(6.5rem+var(--bottom))] bg-linear-to-t from-ground from-45% to-transparent lg:hidden`} />

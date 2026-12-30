@@ -92,6 +92,7 @@ function encrypted(count) {
   return names;
 }
 
+const message = 'Sent Rs.75.50 From HDFC Bank A/C *4821 To SHARMA STORE On 30/12/26 Ref 636412345678';
 const quote = (s) => `'${s}'`;
 const share = (extras, type) => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`, '-a', 'android.intent.action.SEND', '-t', type, ...extras);
 
@@ -126,11 +127,21 @@ async function run() {
   await shows('Add your first account');
   step('signed in');
 
-  await press('Add an account');
+  // Shared before there is an account: it must ask for one, then open the payment.
+  share(['--es', 'android.intent.extra.TEXT', quote(message)], 'text/plain');
+  await shows('Kosh read your payment');
   await type('Name', 'Trialbank');
   await type('Balance now', '1000');
   await press('Add');
+  await shows('Check and save');
+  await press("Don't save this one");
+  await press('Home');
   await shows('Trialbank');
+  share(['--es', 'android.intent.extra.TEXT', quote('hello')], 'text/plain');
+  await shows('Nothing to save');
+  await press('Back');
+  await until('the page closes', () => page(`location.pathname !== '/unread'`));
+  step('sharing always answers, with no account yet or no payment in it');
   await spend('100');
   await shows('₹900');
   step('saved an account and a payment');
@@ -164,7 +175,6 @@ async function run() {
   if (sent.length !== 2) throw new Error(`Expected 2 payments on the server, found ${sent.length}`);
   step('back online: each payment reached the server once');
 
-  const message = 'Sent Rs.75.50 From HDFC Bank A/C *4821 To SHARMA STORE On 30/12/26 Ref 636412345678';
   share(['--es', 'android.intent.extra.TEXT', quote(message)], 'text/plain');
   await shows('Check and save');
   await until('the amount is filled in', () => page(`document.querySelector('main input[inputmode=decimal]').value === '75.50'`));

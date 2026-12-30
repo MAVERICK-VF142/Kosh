@@ -37,4 +37,5 @@ it('shared twice is saved once; the other half of a transfer joins the first', (
 });
 it('keeps no code, request or failed payment', () => {
   for (const t of ['482913 is your OTP for Rs 500', 'Aman has requested ₹500', 'Payment failed\n₹500\nPaid to\nAman', 'hello']) expect(takeText(t)).toHaveProperty('say');
+  expect([takeText('482913 is your OTP for Rs 500'), takeText('hello')]).toMatchObject([{ secret: true }, { secret: false }]);
 });
