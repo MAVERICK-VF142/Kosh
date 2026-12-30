@@ -276,11 +276,14 @@ async function run() {
   await press('Home');
   await press('Add a payment');
   await press('Read a screenshot');
-  await until("the phone's own picker opens", () => /documentsui|photopicker/i.test(adb('shell', 'dumpsys activity activities | grep -i resumed')));
-  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
-  await until('Kosh is back', () => adb('shell', 'dumpsys activity activities | grep -i resumed').includes(APP));
-  await press('Back');
-  step('a screenshot can be picked inside Kosh');
+  const spot = await until("the phone's own picker shows the receipt", () => {
+    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+    return /text="clear\.png"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(adb('shell', 'cat', '/sdcard/ui.xml'));
+  }, 60);
+  const [left, top, right, bottom] = spot.slice(1).map(Number);
+  await sleep(1000); // it's still sliding in
+  adb('shell', 'input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
+  await opened('a receipt picked inside Kosh', 'CLEAR STORE');
 
   // The family's book is a second encrypted copy. Both must open again without internet.
   await press('Home');
