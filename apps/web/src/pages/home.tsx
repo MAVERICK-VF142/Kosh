@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { useOpen } from '../lib/books';
 import { arrived, inbox } from '../lib/inbox';
 import { queries, useSignedIn } from '../lib/session';
+import { ComingUp } from './repeats';
 import { hidden, setHidden } from '../lib/ui-state';
 import { dayName, monthName, sorted, today } from '../lib/words';
 
@@ -76,7 +77,7 @@ function Inbox() {
           <li key={id}>
             <button type="button" className="flex min-h-14 w-full items-center justify-between gap-4 text-left font-semibold" onClick={() => arrived.set(id)}>
               <span className="truncate">{payment.payee || (payment.direction === 'out' ? 'Paid' : 'Received')}</span>
-              <Money paise={payment.paise} className="shrink-0" />
+              {payment.amountSure ? <Money paise={payment.paise} className="shrink-0" /> : <span className="shrink-0 text-muted">Check the amount</span>}
             </button>
           </li>
         ))}
@@ -177,6 +178,7 @@ export function Home() {
             </ul>
           )}
           <Wallet books={books} now={now} />
+          <ComingUp books={books} />
           {recent.length > 0 && (
             <section>
               <div className="mb-3 flex items-center justify-between">

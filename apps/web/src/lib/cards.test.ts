@@ -5,13 +5,13 @@ import { hideCard, lockCard, openCard, relock, showCard } from './cards';
 // Each password check is slow on purpose.
 vi.setConfig({ testTimeout: 30_000 });
 
-const secret = { number: '4111111111111111', holder: 'A Person', expiry: '09/29' }; // a published test number
+const secret = { number: '4111111111111111', holder: 'A Person', expiry: '09/29', cvv: '737' }; // a published test number
 const about = { name: 'HDFC debit', type: 'debit' as const };
 
 it('locks a card so that only its password opens it', async () => {
   const card = await lockCard('mango tractor seven', [], about, secret);
   expect(savedCardSchema.parse(card)).toMatchObject({ ...about, network: 'visa', digits: '1111' });
-  expect(JSON.stringify(card)).not.toMatch(/411111|A Person|09\/29/);
+  expect(JSON.stringify(card)).not.toMatch(/411111|A Person|09\/29|cvv/);
   await expect(showCard(card, 'mango tractor eight')).rejects.toThrow("isn't your card password");
   expect(openCard.get()).toBeNull();
   await showCard(card, 'mango tractor seven');

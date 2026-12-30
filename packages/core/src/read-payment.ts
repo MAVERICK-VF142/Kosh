@@ -19,6 +19,8 @@ export interface ReadPayment {
   paise: number;
   /** False when a ₹ may have been read as a digit, or several amounts are possible. */
   amountSure: boolean;
+  /** What it is if the first digit was really a ₹. Seen on a phone: "₹24.50" read as "724.50". */
+  amountOr: number | null;
   payee: string;
   upiId: string | null;
   /** Null when the text has no date. */
@@ -101,7 +103,7 @@ const NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
 /** An amount after these words isn't what was paid. */
 const ASIDE = /(bal(ance)?|limit|lmt|cashback|reward|won|win|earn(ed)?|save[d]?|off|upto|up to|outstanding|due|charges?|fee)\W*(is|of|rs|inr|:)?\W*$/i;
 
-function readAmount(text: string): { paise: number; sure: boolean } | null {
+function readAmount(text: string): { paise: number; sure: boolean; or?: number | null } | null {
   const pick = (pattern: RegExp) =>
     [...text.matchAll(pattern)].flatMap((m) => {
       const paise = parseRupees(m[1]!.replace(/,$/, ''));
@@ -119,7 +121,10 @@ function readAmount(text: string): { paise: number; sure: boolean } | null {
   if (after.length) return { paise: after[0]!, sure: true };
   // A number alone on a line: the big amount, whose ₹ may have been read as another character.
   const alone = pick(/^[^\d\n]{0,2}(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?)$/gm);
-  return alone.length ? { paise: alone[0]!, sure: false } : null;
+  if (!alone.length) return null;
+  const [paise] = alone as [number];
+  const rest = String(paise).slice(1); // in paise, so what's left is still in paise
+  return { paise, sure: false, or: rest.startsWith('0') || rest.length < 3 ? null : Number(rest) };
 }
 
 const OUT = /\b(paid|sent|debited|spent|withdrawn|purchase|transferred to|money sent|trf to)\b|^\s*to\b/im;
@@ -186,6 +191,7 @@ export function readPayment(input: string, now: number): Reading {
     direction,
     paise: amount.paise,
     amountSure: amount.sure,
+    amountOr: amount.or ?? null,
     payee: readPayee(text, direction),
     upiId: /(?<![\w.-])([\w.-]{2,60}@[a-z][a-z0-9]{1,20})(?![\w.-]*\.[a-z])/i.exec(text)?.[1]?.toLowerCase() ?? null,
     on,

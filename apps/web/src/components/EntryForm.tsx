@@ -1,6 +1,6 @@
 import {
-  balances, builtInCategories, disturbs, findTwin, formatPaise, newId, parseRupees, refundedSoFar, splitEvenly,
-  type Books, type Category, type Group,
+  balances, builtInCategories, disturbs, findTwin, formatPaise, moveOn, newId, parseRupees, refundedSoFar, repeatOf, splitEvenly, timeId,
+  type Books, type Category, type Change, type Group, type Repeat,
 } from '@kosh/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
@@ -29,14 +29,14 @@ export function AddPayment({ onClose }: { onClose: () => void }) {
     draft.set(null);
     onClose();
   };
-  return <New key={shown.capture?.id ?? 'new'} {...shown} onClose={close} />;
+  return <New key={shown.capture?.id ?? (shown.repeat ? timeId(shown.repeat.id, shown.repeat.on) : 'new')} {...shown} onClose={close} />;
 }
 
 /** A second half of a transfer becomes an edit of the first half. */
-function New({ start, capture, join, onClose }: Draft & { onClose: () => void }) {
+function New({ start, capture, join, repeat, onClose }: Draft & { onClose: () => void }) {
   const books = useBooks();
   const [before] = useState(() => (join ? books.groups.get(join) : undefined));
-  return <Editor start={start} capture={capture} id={before && join} before={before} onClose={onClose} />;
+  return <Editor start={start} capture={capture} id={before && join} before={before} repeat={repeat} onClose={onClose} />;
 }
 
 export function Paste({ onClose }: { onClose: () => void }) {
@@ -123,14 +123,15 @@ function CategoryPick({ kind, value, onChange, label }: { kind: Category['kind']
   );
 }
 
-function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?: string; before?: Group; capture?: Capture; onClose: () => void }) {
+function Editor({ start, id, before, capture, repeat, onClose }: { start: FormStart; id?: string; before?: Group; capture?: Capture; repeat?: Draft['repeat']; onClose: () => void }) {
   const seen = capture?.payment;
   const books = useBooks();
   const [form, setForm] = useState<Form>(() => ({ ...usual(books), ...start }));
-  const [amount, setAmount] = useState(text(form.paise));
+  const [amount, setAmount] = useState(capture?.payment.amountOr ? '' : text(form.paise));
   const [charge, setCharge] = useState(text(form.charge.paise));
   const [shares, setShares] = useState(() => form.shares.map((s) => ({ person: s.person, amount: text(s.paise) })));
-  const [more, setMore] = useState(Boolean((id || capture) && (form.payee || form.note || form.pending)));
+  const [more, setMore] = useState(Boolean((id || capture || repeat) && (form.payee || form.note || form.pending)));
+  const [every, setEvery] = useState<Repeat['every'] | ''>('');
   const [sure, setSure] = useState<string | null>(null);
   const set = (change: Partial<Form>) => {
     setForm((f) => ({ ...f, ...change }));
@@ -167,7 +168,7 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
       const twin = before ? null : findTwin(books, group);
       // All of them at once: agreeing to one must not hide another.
       const warning = [
-        seen && !seen.amountSure && full.paise === seen.paise && `Kosh isn't sure it read the amount right. Is it ${formatPaise(full.paise)}?`,
+        seen && !seen.amountSure && !seen.amountOr && full.paise === seen.paise && `Kosh isn't sure it read the amount right. Is it ${formatPaise(full.paise)}?`,
         settled && `${books.accounts.get(settled.account)?.name} was matched with the bank up to ${dayName(settled.on)}. This changes that.`,
         twin && `This looks like one you already have: ${describe(books.groups.get(twin.id)!, books).title}, ${dayName(books.groups.get(twin.id)!.on)}.`,
       ].filter(Boolean).join(' ');
@@ -175,19 +176,35 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
         setSure(warning);
         return false;
       }
-      const key = id ?? newId();
+      // This time of a repeating payment, unless another device has already dealt with it.
+      const due = repeat && books.repeats.get(repeat.id);
+      const time = repeat && due?.nextOn === repeat.on ? { ...repeat, body: due } : null;
+      if (repeat && !time) throw new Error('This one was already saved or skipped.');
+      // If its date was moved back to a day already paid, that payment must stay.
+      const lasting = time && timeId(time.id, time.on);
+      const key = id ?? (lasting && !books.groups.has(lasting) ? lasting : newId());
+      const more: Change[] = [];
+      const less: Change[] = [];
+      if (time) {
+        more.push({ kind: 'repeat', id: time.id, body: moveOn(time.body, group) });
+        less.push({ kind: 'repeat', id: time.id, body: time.body });
+      } else if (every) {
+        const made = newId();
+        more.push({ kind: 'repeat', id: made, body: repeatOf(group, every) });
+        less.push({ kind: 'repeat', id: made, body: null });
+      }
       const account = full.type === 'in' || full.type === 'out' ? full.account : full.to;
       const was = balances(books).get(account) ?? 0;
       // The next payment from this account is then recognised by itself.
       const own = group.lines.length && seen ? (seen.direction === 'out' ? full.account : full.type === 'in' ? full.account : full.to) : '';
       const a = books.accounts.get(own);
       const learn = a && ['bank', 'card', 'wallet'].includes(a.kind) && !a.digits && seen?.digits ? [{ kind: 'account' as const, id: own, body: { ...a, digits: seen.digits } }] : [];
-      await commit({ kind: 'group', id: key, body: group }, ...learn);
+      await commit({ kind: 'group', id: key, body: group }, ...learn, ...more);
       if (capture) done(capture.id);
       const now = was + (group.status === 'posted' ? change(group, account) : 0) - (before?.status === 'posted' ? change(before, account) : 0);
       toast.set({
         text: `Saved. ${books.accounts.get(account)?.name}: ${formatPaise(now)}`,
-        undo: () => commit({ kind: 'group', id: key, body: before ?? null }),
+        undo: () => commit({ kind: 'group', id: key, body: before ?? null }, ...less),
       });
       onClose();
       return true;
@@ -197,7 +214,7 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
   if (!books.accounts.size) return <NoAccounts onClose={onClose} />;
 
   return (
-    <SubPage title={capture ? (id ? 'Both halves of a transfer' : 'Check and save') : id ? 'Edit' : 'Add'} onBack={onClose}>
+    <SubPage title={capture ? (id ? 'Both halves of a transfer' : 'Check and save') : id ? 'Edit' : repeat ? 'Check and save' : 'Add'} onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e: FormEvent) => {
@@ -206,6 +223,15 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
         }}
       >
         <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id && !capture} required />
+        {seen?.amountOr && (
+          <Choices
+            look="chips"
+            label="Kosh isn't sure it read the amount right. Which is it?"
+            value={amount}
+            onChange={(v) => (setAmount(v), setSure(null))}
+            options={[seen.amountOr, seen.paise].map((p) => [text(p), formatPaise(p)] as const)}
+          />
+        )}
         <Choices
           label="What happened"
           value={form.type}
@@ -271,6 +297,14 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
               </div>
             )}
             <Field label="Note" value={form.note} maxLength={500} autoComplete="off" onChange={(e) => set({ note: e.target.value })} />
+            {!repeat && (
+              <Select label={id ? 'Start repeating' : 'Repeats'} value={every} onChange={(e) => setEvery(e.target.value as Repeat['every'] | '')}>
+                <option value="">No</option>
+                <option value="week">Every week</option>
+                <option value="month">Every month</option>
+                <option value="year">Every year</option>
+              </Select>
+            )}
             <label className="flex min-h-12 items-center gap-3 font-semibold">
               <input type="checkbox" className="size-6 accent-action" checked={form.pending} onChange={(e) => set({ pending: e.target.checked })} />
               Still pending at the bank
@@ -278,11 +312,11 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
           </div>
         ) : (
           <button type="button" className="min-h-12 text-left font-semibold underline underline-offset-4" onClick={() => setMore(true)}>
-            {dayName(form.on)}, {form.type === 'move' ? 'add a fee' : 'add a name'} or note
+            {dayName(form.on)}, {form.type === 'move' ? 'add a fee' : 'add a name'}, note or repeat
           </button>
         )}
 
-        {!id && !capture && (
+        {!id && !capture && !repeat && (
           <Link to="/paste" replace className="flex min-h-12 items-center font-semibold underline underline-offset-4">
             Paste payment text
           </Link>

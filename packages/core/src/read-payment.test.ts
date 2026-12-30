@@ -39,6 +39,15 @@ describe('payments', () => {
     ['cashback beside it', 'Paid to\nShop\n₹500\nCompleted\nYou won ₹21 cashback of ₹21', { paise: 50000 }],
   ])('%s', (_, text, want) => expect(payment(text)).toMatchObject(want));
 
+  it('a ₹ read as a digit: offers what it may really be', () => {
+    const picture = (amount: string) => payment(`To Tea Stall\n${amount}\nCompleted\n30 Dec 2026, 6:42 pm\nHDFC Bank 4821`);
+    expect(picture('724.50')).toMatchObject({ paise: 72450, amountSure: false, amountOr: 2450 });
+    expect(picture('71,249')).toMatchObject({ paise: 7124900, amountOr: 124900 });
+    expect(picture('500')).toMatchObject({ paise: 50000, amountSure: false, amountOr: null }); // "₹00" is nothing
+    expect(picture('5')).toMatchObject({ amountOr: null });
+    expect(picture('₹24.50')).toMatchObject({ paise: 2450, amountSure: true, amountOr: null });
+  });
+
   it('two different amounts, and nothing to say which: not sure', () => {
     expect(payment('Shop bill\nPaid to\nShop\n₹500\n₹520\n30 Dec 2026').amountSure).toBe(false);
   });

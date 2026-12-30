@@ -193,7 +193,12 @@ async function run() {
   await shows('Check and save');
   const read = await page(`[...document.querySelectorAll('main input')].map((i) => i.value).join(' | ')`);
   console.log(`  read from the picture: ${read}`);
-  if (!read.includes('24.5') || !read.includes('Tea Stall') || !read.includes('2026-12-30')) throw new Error('The picture was read wrong');
+  const typed = () => page(`document.querySelector('main input[inputmode=decimal]').value`);
+  if ((await typed()) === '') {
+    console.log('  the amount was unclear, so it asks');
+    await press('₹24.50');
+  }
+  if ((await typed()) !== '24.50' || !read.includes('Tea Stall') || !read.includes('2026-12-30')) throw new Error('The picture was read wrong');
   await press("Don't save this one");
   step('a shared picture is read on the phone');
 

@@ -1,4 +1,4 @@
-import { newId, readCardNumber, readExpiry, spaced, weakPassword, type CardNetwork, type SavedCard } from '@kosh/core';
+import { networkOf, newId, readCardNumber, readExpiry, spaced, weakPassword, type CardNetwork, type SavedCard } from '@kosh/core';
 import { useMutation } from '@tanstack/react-query';
 import { Link, Navigate, useParams } from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -95,6 +95,12 @@ export function CardPage() {
       <div className="mt-6 space-y-5">
         {secret ? (
           <>
+            {secret.cvv && (
+              <p className="flex items-baseline justify-between gap-4">
+                <span className="text-muted">CVV</span>
+                <span className="amount text-2xl">{secret.cvv}</span>
+              </p>
+            )}
             <CopyButton text={secret.number} label="Copy card number" />
             <p className="text-sm text-muted">Hidden again after two minutes.</p>
             <div className="grid grid-cols-2 gap-3">
@@ -155,9 +161,11 @@ function CardForm({ id, card, secret, onClose }: { id?: string; card?: SavedCard
       if (!number) throw new Error("That card number isn't right. Check each digit.");
       const expiry = readExpiry(v.expiry!);
       if (!expiry) throw new Error('Type the expiry like 09/29.');
+      const cvv = v.cvv!.trim();
+      if (cvv && !(networkOf(number) === 'amex' ? /^\d{4}$/ : /^\d{3}$/).test(cvv)) throw new Error('The CVV is the 3 digits on the back, or 4 on the front of American Express.');
       if (isFirst) longEnough(v.password!, v.again!);
       const others = card ? [card] : savedCards.values();
-      const body = await lockCard(v.password!, others, { name: v.name!, type }, { number, expiry, holder: v.holder!.trim() });
+      const body = await lockCard(v.password!, others, { name: v.name!, type }, { number, expiry, holder: v.holder!.trim(), cvv });
       await commit({ kind: 'savedCard', id: id ?? newId(), body });
       hideCard();
       toast.set({ text: 'Card saved' });
@@ -170,11 +178,12 @@ function CardForm({ id, card, secret, onClose }: { id?: string; card?: SavedCard
         <Choices label="Type of card" value={type} onChange={setType} options={[['debit', 'Debit'], ['credit', 'Credit']]} />
         <Field label="Name for this card" name="name" defaultValue={card?.name} placeholder="HDFC Millennia" maxLength={80} autoComplete="off" required />
         <Field label="Card number" name="number" defaultValue={secret && spaced(secret.number)} inputMode="numeric" maxLength={24} autoComplete="off" required />
-        <div className="grid grid-cols-[7rem_1fr] gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Field label="Expiry" name="expiry" defaultValue={secret?.expiry} inputMode="numeric" placeholder="MM/YY" maxLength={7} autoComplete="off" required />
-          <Field label="Name on the card" name="holder" defaultValue={secret?.holder} maxLength={60} autoComplete="off" autoCapitalize="characters" />
+          <Field label="CVV" name="cvv" defaultValue={secret?.cvv} inputMode="numeric" maxLength={4} autoComplete="off" />
         </div>
-        <p className="text-sm text-muted">Kosh doesn't keep the CVV or PIN. Without them, these details alone are much less use to a thief.</p>
+        <Field label="Name on the card" name="holder" defaultValue={secret?.holder} maxLength={60} autoComplete="off" autoCapitalize="characters" />
+        <p className="text-sm text-muted">With the CVV, anyone who learns your card password can shop with this card. You can leave it out. Never save your PIN here.</p>
         <Field
           label={isFirst ? 'Make a card password' : 'Card password'}
           name="password"

@@ -4,7 +4,7 @@ import type { Bodies, Kind } from './records';
 /** One change made on a device. `opId` is made once, so sending it twice changes nothing twice. */
 export const opSchema = z.strictObject({
   opId: z.uuid(),
-  kind: z.enum(['account', 'category', 'group', 'checkpoint', 'savedCard']),
+  kind: z.enum(['account', 'category', 'group', 'checkpoint', 'savedCard', 'repeat']),
   id: z.uuid(),
   /** The version this change was made on top of; 0 for something new. */
   base: z.number().int().min(0),

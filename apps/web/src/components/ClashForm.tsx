@@ -21,7 +21,7 @@ function Side({ title, clash, body, books }: { title: string; clash: Clash; body
           </p>
         </>
       )}
-      {body && !d && <p className="font-semibold">{'name' in body ? body.name : 'A matched balance'}</p>}
+      {body && !d && <p className="font-semibold">{'name' in body ? body.name : 'every' in body ? `${body.payee || 'A repeating payment'}, next ${dayName(body.nextOn)}` : 'A matched balance'}</p>}
     </section>
   );
 }

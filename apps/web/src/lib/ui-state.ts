@@ -7,6 +7,8 @@ export interface Draft {
   start: FormStart;
   capture?: Capture;
   join?: string;
+  /** One time of a repeating payment. */
+  repeat?: { id: string; on: string };
 }
 export const draft = store<Draft | null>(null);
 

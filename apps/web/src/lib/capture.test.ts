@@ -11,7 +11,7 @@ const books = (groups: [string, Group][] = []): Books => ({
   groups: new Map(groups),
 });
 const p = (more: Partial<ReadPayment> = {}): ReadPayment => ({
-  direction: 'out', paise: 50000, amountSure: true, payee: 'Shop', upiId: null, on: '2026-12-30', at: null, refs: ['636412345678'], digits: '4821', pending: false, ...more,
+  direction: 'out', paise: 50000, amountSure: true, amountOr: null, payee: 'Shop', upiId: null, on: '2026-12-30', at: null, refs: ['636412345678'], digits: '4821', pending: false, ...more,
 });
 const spent = groupSchema.parse({ on: '2026-12-30', at: null, payee: 'Shop', note: '', status: 'posted', refs: ['636412345678'], refundOf: null, lines: [{ from: hdfc, to: null, paise: 50000, category: 'rent', adjustment: false }] });
 
