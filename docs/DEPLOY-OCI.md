@@ -57,8 +57,8 @@ The image is built for both, so either works. Target: the container stays **unde
 
 App secrets stay in the server's `.env` and never go to GitHub.
 
-### First user
-Created by a command inside the container, which asks for the password so it doesn't land in shell history.
+### First admin
+Created by a command inside the container, which asks for the password so it doesn't land in shell history. Everyone else joins from an invite link made in **Settings → People on this server**.
 
 ## Android app
 

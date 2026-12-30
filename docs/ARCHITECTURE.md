@@ -59,7 +59,10 @@ All under `/api/v1`, JSON, validated by the shared Zod schemas.
 
 | Route | Purpose |
 | --- | --- |
-| `POST /auth/login`, `POST /auth/logout` | Sign a device in or out |
+| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | Sign a device in or out |
+| `POST /auth/signup` | Join with an invite |
+| `POST /auth/reset` | Set a new password with a reset link |
+| `/admin/invites`, `/admin/users` | Admin only: invite, block, reset. Never returns money data |
 | `GET /devices`, `DELETE /devices/:id` | See and remove signed-in devices |
 | `/accounts`, `/categories`, `/people` | Read, add, edit, archive |
 | `GET /entries` | List with filters, paged |
@@ -71,9 +74,12 @@ All under `/api/v1`, JSON, validated by the shared Zod schemas.
 
 ## Security
 
-This is a full record of someone's finances on a public server.
+This is a full record of several people's finances on a public server.
 
-- **Sign-in:** one account, created from the server's command line. Password hashed with Argon2id. Repeated failures are slowed down and then blocked for a while.
+- **Separation between users:** every table with personal data has `user_id`, and links between rows include it, so the database itself refuses an entry that points at someone else's account. Routes take the user from the session, never from the request. Every route gets a test where a second user tries to reach the first user's data; the answer is "not found".
+- **Who can still see data:** whoever controls the server can read the database file. Users should trust the admin with that.
+- **Joining:** invite only. Invite and reset links hold a random code, work once and expire. Only a hash is stored.
+- **Sign-in:** the first admin is created from the server's command line. Passwords are hashed with Argon2id, at most two at a time so sign-ins can't exhaust the VM's memory. Repeated failures are blocked for a while.
 - **Sessions:** a random token per device, stored only as a hash on the server and removable from Settings. The website uses an HttpOnly, Secure, SameSite cookie. The app keeps its token in Android Keystore-backed storage.
 - **App lock:** fingerprint or screen lock when opening. The app's content is hidden in the recent-apps view.
 - **Receipts:** images are read on the phone and never uploaded. ML Kit processes them on the device; Google's [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) lists the usage data the library itself may send.
@@ -87,9 +93,10 @@ This is a full record of someone's finances on a public server.
 
 | # | Decision | Reason | Cost |
 | --- | --- | --- | --- |
-| 1 | SQLite instead of Gurukul's Postgres | One user, small VM. Backup is one file | Only one server process can write |
+| 1 | SQLite instead of Gurukul's Postgres | Small VM, and a few dozen people write rarely. Backup is one file | One server process. Move to Postgres if this ever needs several |
 | 2 | One container for API and website | Less memory, one thing to deploy | They always ship together |
 | 3 | Nothing is built on the VM | It doesn't have the memory | Deploys need GitHub to be up |
 | 4 | Parse with rules on the phone, no AI service | Private, free, offline, testable | New receipt layouts need a new rule |
 | 5 | No SMS or notification access in v1 | Those permissions expose OTPs, and [Android restricts them for sideloaded apps](https://9to5google.com/2024/09/12/android-15-sideloaded-apps-restrictions/) | You share each payment yourself |
 | 6 | People are accounts | Lending becomes an ordinary transfer | UI must show them separately from banks |
+| 7 | Invite only | A public server holding money data shouldn't take strangers | The admin must send links |

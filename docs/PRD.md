@@ -8,9 +8,15 @@ Money sits in several bank accounts, credit cards and cash, and some of it is wi
 
 Know where all your money is, and log a UPI payment in under five seconds.
 
-**User:** one person, the owner. There is no sign-up page. **Currency:** INR only.
+**Users:** several people on one server, each with their own login and private data. **Currency:** INR only.
 
 ## What v1 does
+
+### Users
+- The first user is the admin. Everyone else joins with an invite link the admin creates; it works once and expires after 7 days.
+- Each person sees only their own accounts, entries, people and shops. The app gives the admin no way to see anyone else's money.
+- The admin can invite, block and unblock people, and create a password reset link for someone who is locked out.
+- Each person can see and sign out their own devices, export their data, and delete their account with everything in it.
 
 ### Accounts
 - Add bank accounts, credit cards, cash and wallets, each with an opening balance.
@@ -53,11 +59,11 @@ Details: [SMART-CAPTURE.md](SMART-CAPTURE.md).
 - Fingerprint lock on the phone.
 
 ## Later
-Budgets, recurring payments and subscriptions, reminders, bank statement import (CSV/PDF), EMIs, reading payment notifications.
+Shared household accounts, linking a loan between two Kosh users, budgets, recurring payments and subscriptions, reminders, bank statement import (CSV/PDF), EMIs, reading payment notifications.
 
 ## Not planned
 - Making payments or connecting to a bank. Kosh never asks for a PIN, OTP, card number or bank password.
-- Investments, tax filing, multiple users, other currencies, iPhone.
+- Investments, tax filing, other currencies, iPhone.
 
 ## How we know it works
 1. Saving a shared payment takes one tap after the share, when everything was read correctly.
@@ -73,4 +79,5 @@ Budgets, recurring payments and subscriptions, reminders, bank statement import 
 | 2 | Is Kosh on the same VM as Gurukul? | Yes, in `/opt/kosh` on its own port |
 | 3 | What domain or subdomain will it use? | Needed before the first deploy |
 | 4 | Should the GitHub repo be private? It is public today | Public, so no real receipts or personal data in git |
-| 5 | Is it only for you? | Yes, one user |
+| 5 | Can anyone sign up, or only people you invite? | Invite only |
+| 6 | Roughly how many people? | Up to about 50 |

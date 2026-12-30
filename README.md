@@ -1,6 +1,6 @@
 # Kosh
 
-A personal money manager for bank accounts, credit cards, cash and money lent to people. Share a UPI payment to it and it fills in the entry for you.
+A money manager for bank accounts, credit cards, cash and money lent to people. Share a UPI payment to it and it fills in the entry for you. Several people can use one server; each sees only their own money.
 
 Runs as a website and as an Android app built with Capacitor. The server is one small container on an OCI Always Free VM. GitHub Actions does all the building.
 

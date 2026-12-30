@@ -10,6 +10,7 @@ SQLite in WAL mode, foreign keys on.
 4. Times are stored in UTC. Days and months follow Indian time (IST).
 5. IDs are UUIDv7, created by the device making the entry.
 6. Entries are soft-deleted, so undo and sync work.
+7. Every table below except `users` and `invites` has `user_id`. Links between tables use `(user_id, id)`, so rows of two users can never be connected. "Unique" means unique per user.
 
 ## One shape for every movement
 
@@ -57,7 +58,11 @@ What this gives us:
 
 **`dues`**: `id`, `person_account_id`, `amount_paise`, `due_on`, `note`, `settled_at`.
 
-**`users`** and **`devices`**: password hash; per device a name, token hash, `last_seen_at`, `revoked_at`.
+**`users`**: `id`, `email` (unique), `name`, `password_hash`, `role` (`admin` `member`), `blocked_at`, `created_at`. Deleting a user deletes all their rows.
+
+**`devices`**: `id`, `user_id`, `name`, `token_hash` (unique), `created_at`, `last_seen_at`, `expires_at`.
+
+**`invites`**: `id`, `kind` (`invite` `reset`), `code_hash` (unique), `user_id` (reset only), `created_by`, `expires_at`, `used_at`.
 
 Captures waiting for a check live on the phone only, so unconfirmed receipt text never reaches the server.
 
