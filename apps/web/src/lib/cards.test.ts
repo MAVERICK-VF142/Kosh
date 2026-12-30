@@ -11,7 +11,7 @@ const about = { name: 'HDFC debit', type: 'debit' as const };
 it('locks a card so that only its password opens it', async () => {
   const card = await lockCard('mango tractor seven', [], about, secret);
   expect(savedCardSchema.parse(card)).toMatchObject({ ...about, network: 'visa', digits: '1111' });
-  expect(JSON.stringify(card)).not.toMatch(/411111|A Person|09\/29|cvv/);
+  expect(JSON.stringify(card)).not.toMatch(/411111|A Person|09\/29|"cvv"/); // in quotes: random locked text can hold the bare letters
   await expect(showCard(card, 'mango tractor eight')).rejects.toThrow("isn't your card password");
   expect(openCard.get()).toBeNull();
   await showCard(card, 'mango tractor seven');
