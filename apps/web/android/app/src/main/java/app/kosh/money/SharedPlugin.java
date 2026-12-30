@@ -1,20 +1,33 @@
 package app.kosh.money;
 
+import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.util.Log;
+import androidx.activity.result.ActivityResult;
 import androidx.core.content.IntentCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -65,8 +78,7 @@ public class SharedPlugin extends Plugin {
             tell(text);
             return;
         }
-        notifyListeners("reading", new JSObject(), true);
-        for (Uri picture : pictures.subList(0, Math.min(MOST, pictures.size()))) read(picture, text);
+        readAll(pictures, text);
     }
 
     /** `text` came with the picture, for when nothing can be read from it. */
@@ -78,22 +90,98 @@ public class SharedPlugin extends Plugin {
             tell(text);
             return;
         }
-        TextRecognizer reader = null;
         try {
-            reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-            TextRecognizer used = reader;
-            reader
-                .process(InputImage.fromFilePath(getContext(), picture))
-                .addOnSuccessListener(result -> tell(result.getText().trim().isEmpty() ? text : inOrder(result)))
-                .addOnFailureListener(error -> unread(error, text))
-                .addOnCompleteListener(done -> used.close());
-        } catch (Exception unreadable) {
-            if (reader != null) reader.close();
+            if ("application/pdf".equals(getContext().getContentResolver().getType(picture))) {
+                read(InputImage.fromBitmap(firstPage(picture), 0), text, null);
+            } else {
+                read(InputImage.fromFilePath(getContext(), picture), text, picture);
+            }
+        } catch (Exception | OutOfMemoryError unreadable) {
             unread(unreadable, text);
         }
     }
 
-    private void unread(Exception why, String text) {
+    /** `again` is the picture, when there are still other ways to look at it. */
+    private void read(InputImage image, String text, Uri again) {
+        TextRecognizer reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        reader
+            .process(image)
+            .addOnSuccessListener(result -> {
+                if (!result.getText().trim().isEmpty()) tell(inOrder(result));
+                else if (again != null) readOnPaper(again, text);
+                else tell(text);
+            })
+            .addOnFailureListener(error -> unread(error, text))
+            .addOnCompleteListener(done -> reader.close());
+    }
+
+    /** A picture without a background looks empty: its text is drawn on black and on white, one above the other. */
+    private void readOnPaper(Uri picture, String text) {
+        try (InputStream file = getContext().getContentResolver().openInputStream(picture)) {
+            Bitmap seen = BitmapFactory.decodeStream(file);
+            if (seen == null || !seen.hasAlpha() || seen.getHeight() > 4000) {
+                tell(text);
+                return;
+            }
+            Bitmap paper = Bitmap.createBitmap(seen.getWidth(), seen.getHeight() * 2, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(paper);
+            canvas.drawColor(Color.WHITE);
+            canvas.drawBitmap(seen, 0, 0, null);
+            canvas.clipRect(0, seen.getHeight(), seen.getWidth(), seen.getHeight() * 2);
+            canvas.drawColor(Color.BLACK);
+            canvas.drawBitmap(seen, 0, seen.getHeight(), null);
+            read(InputImage.fromBitmap(paper, 0), text, null);
+        } catch (Exception | OutOfMemoryError unreadable) {
+            unread(unreadable, text);
+        }
+    }
+
+    private Bitmap firstPage(Uri file) throws IOException {
+        try (
+            ParcelFileDescriptor open = getContext().getContentResolver().openFileDescriptor(file, "r");
+            PdfRenderer pdf = new PdfRenderer(open);
+            PdfRenderer.Page page = pdf.openPage(0)
+        ) {
+            int width = 1440;
+            int height = Math.min(4000, width * page.getHeight() / page.getWidth());
+            Bitmap paper = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            paper.eraseColor(Color.WHITE);
+            page.render(paper, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            return paper;
+        }
+    }
+
+    /** For when Kosh isn't in another app's share list: the person picks the picture here. */
+    @PluginMethod
+    public void pick(PluginCall call) {
+        Intent choose = new Intent(Intent.ACTION_GET_CONTENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "application/pdf" })
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startActivityForResult(call, choose, "picked");
+    }
+
+    @ActivityCallback
+    private void picked(PluginCall call, ActivityResult result) {
+        Intent chosen = result.getData();
+        List<Uri> pictures = new ArrayList<>();
+        if (result.getResultCode() == Activity.RESULT_OK && chosen != null) {
+            ClipData many = chosen.getClipData();
+            for (int i = 0; many != null && i < many.getItemCount(); i++) pictures.add(many.getItemAt(i).getUri());
+            if (pictures.isEmpty() && chosen.getData() != null) pictures.add(chosen.getData());
+        }
+        readAll(pictures, "");
+        if (call != null) call.resolve();
+    }
+
+    private void readAll(List<Uri> pictures, String text) {
+        if (pictures.isEmpty()) return;
+        notifyListeners("reading", new JSObject(), true);
+        for (Uri picture : pictures.subList(0, Math.min(MOST, pictures.size()))) read(picture, text);
+    }
+
+    private void unread(Throwable why, String text) {
         Log.w("Kosh", "A shared picture couldn't be read", why);
         tell(text);
     }

@@ -117,12 +117,14 @@ const NUMBER = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
 /** An amount after these words isn't what was paid. */
 const ASIDE = /(bal(ance)?|limit|lmt|cashback|reward|won|win|earn(ed)?|save[d]?|off|upto|up to|outstanding|due|charges?|fee)\W*(is|of|rs|inr|:)?\W*$/i;
 
-function readAmount(text: string): { paise: number; sure: boolean; or?: number | null } | null {
+function readAmount(input: string): { paise: number; sure: boolean; or?: number | null } | null {
   const pick = (pattern: RegExp) =>
     [...text.matchAll(pattern)].flatMap((m) => {
       const paise = parseRupees(m[1]!.replace(/,$/, ''));
       return paise && !ASIDE.test(text.slice(Math.max(0, m.index - 30), m.index)) ? [paise] : [];
     });
+  // "₹1,000.00" is sometimes read as "₹1.000.00", which must not become ₹1.
+  const text = input.replace(/(\d)\.(\d{3}\.\d{2})(?!\d)/g, '$1,$2');
   const marked = pick(new RegExp(String.raw`(?:₹|\brs\.?|\binr\.?)\s*${NUMBER}`, 'gi'));
   const words = rupeesInWords(text);
   if (words) return { paise: words, sure: marked.length === 0 || marked.includes(words) };
@@ -135,6 +137,7 @@ function readAmount(text: string): { paise: number; sure: boolean; or?: number |
   if (after.length) return { paise: after[0]!, sure: true };
   // A number alone on a line: the big amount, whose ₹ may have been read as another character.
   const alone = pick(/^[^\d\n]{0,2}(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?)$/gm);
+  if (!alone.length) alone.push(...pick(/(?<![\d.,:/-])(\d[\d,]*\.\d{2})(?![\d.:/-])/g).slice(0, 1)); // beside other words
   if (!alone.length) return null;
   const [paise] = [...pick(/^[^\d\n]{0,2}(\d[\d,]*\.\d{2})$/gm), ...alone] as [number]; // the big amount often has paise
   const rest = String(paise).slice(1); // in paise, so what's left is still in paise
@@ -149,8 +152,8 @@ const UPI_ID = /(?<![\w.-])([\w.-]{2,60}@[a-z][a-z0-9]{1,20})(?![\w.-]*\.[a-z])/
 function readDirection(text: string): 'out' | 'in' | null {
   const [out, into] = [text.search(OUT), text.search(IN)];
   if (out < 0 && into < 0) {
-    // Some receipts only say that it worked. The person still checks it before it's saved.
-    const receipt = /\b(success(ful(ly)?)?|completed)\b/i.test(text) && (UPI_ID.test(text) || readRefs(text).length > 0);
+    // Some receipts never say "paid". The person still checks it before it's saved.
+    const receipt = /\b(success(ful(ly)?)?|completed|receipt|transaction|upi)\b/i.test(text) && (UPI_ID.test(text) || readRefs(text).length > 0);
     return receipt ? 'out' : null;
   }
   if (out < 0 || into < 0) return out < 0 ? 'in' : 'out';
