@@ -13,6 +13,7 @@ import {
   type Op,
   type OpResult,
   type Revision,
+  type SavedCard,
   type StoredRecord,
   type SyncReply,
 } from '@kosh/core';
@@ -40,7 +41,7 @@ export function syncRoutes(app: FastifyInstance, { db, now, session }: Context) 
     const all = (): Books => {
       const rows = tx.select().from(records).where(eq(records.userId, userId)).all().filter((r) => r.body !== null);
       const of = <T>(kind: Row['kind']) => new Map(rows.filter((r) => r.kind === kind).map((r) => [r.id, r.body as T]));
-      return { accounts: of<Account>('account'), categories: of<Category>('category'), groups: of<Group>('group'), checkpoints: of<Checkpoint>('checkpoint') };
+      return { accounts: of<Account>('account'), categories: of<Category>('category'), groups: of<Group>('group'), checkpoints: of<Checkpoint>('checkpoint'), savedCards: of<SavedCard>('savedCard') };
     };
     return { row, live, all };
   };
@@ -96,6 +97,8 @@ export function syncRoutes(app: FastifyInstance, { db, now, session }: Context) 
         .values({ userId, id, kind, ...change })
         .onConflictDoUpdate({ target: [records.userId, records.id], set: change })
         .run();
+      // A deleted card, or one locked with an old password, mustn't stay behind.
+      if (kind === 'savedCard') tx.delete(revisions).where(and(eq(revisions.userId, userId), eq(revisions.recordId, id))).run();
       tx.insert(revisions).values({ userId, recordId: id, version, at: now(), device, body: op.body }).run();
       tx.insert(ops).values({ userId, opId, version }).run();
       return { opId, status: 'ok', version };

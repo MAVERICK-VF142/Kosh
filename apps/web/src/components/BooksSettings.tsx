@@ -8,11 +8,11 @@ import { saveFile } from '../lib/save-file';
 import { toast } from '../lib/ui-state';
 import { today } from '../lib/words';
 import { Choices } from './controls';
-import { Button, Field, Problem, Row, RowButton, Section, Sheet } from './ui';
+import { Button, Field, Problem, Row, RowButton, RowLink, Section, SubPage } from './ui';
 
-function CategorySheet({ id, onClose }: { id?: string; onClose: () => void }) {
+export function CategoryForm({ id, onClose }: { id?: string; onClose: () => void }) {
   const { books } = useOpen();
-  const old = id ? books.categories.get(id) : undefined;
+  const [old] = useState(id ? books.categories.get(id) : undefined);
   const [kind, setKind] = useState<Category['kind']>(old?.kind ?? 'expense');
   const used = id ? categoryUsed(id, books) : false;
   const save = useMutation({
@@ -23,7 +23,7 @@ function CategorySheet({ id, onClose }: { id?: string; onClose: () => void }) {
     },
   });
   return (
-    <Sheet title={old ? 'Edit category' : 'Add a category'} onClose={onClose}>
+    <SubPage title={old ? 'Edit category' : 'Add a category'} onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e) => {
@@ -44,14 +44,13 @@ function CategorySheet({ id, onClose }: { id?: string; onClose: () => void }) {
           </Button>
         )}
       </form>
-    </Sheet>
+    </SubPage>
   );
 }
 
 export function BooksSettings() {
   const { books, ready } = useOpen();
   const lock = lockOn.use();
-  const [sheet, setSheet] = useState<{ id?: string } | null>(null);
   const save = useMutation({
     mutationFn: (type: 'csv' | 'json') =>
       type === 'csv' ? saveFile(`kosh-${today()}.csv`, 'text/csv', toCsv(books)) : saveFile(`kosh-${today()}.json`, 'application/json', toJson(books, Date.now())),
@@ -73,11 +72,11 @@ export function BooksSettings() {
         <ul>
           {[...books.categories].map(([id, c]) => (
             <Row key={id} title={c.name} detail={c.archived ? 'Archived' : c.kind === 'income' ? 'Income' : 'Spending'}>
-              <RowButton label="Edit" about={c.name} onClick={() => setSheet({ id })} />
+              <RowLink label="Edit" about={c.name} to="/settings/categories/$id" params={{ id }} />
             </Row>
           ))}
           <Row title={books.categories.size ? 'Another one' : 'Add your own'}>
-            <RowButton label="Add" about="category" disabled={!ready} onClick={() => setSheet({})} />
+            <RowLink label="Add" about="category" to="/settings/categories/new" />
           </Row>
         </ul>
       </Section>
@@ -91,9 +90,8 @@ export function BooksSettings() {
             <RowButton label="Export" about="full copy" disabled={!ready || save.isPending} onClick={() => save.mutate('json')} />
           </Row>
         </ul>
-        <p className="py-3 text-sm text-muted">These files aren't locked. Anyone who has them can read them.</p>
+        <p className="py-3 text-sm text-muted">These files aren't locked, so anyone who has them can read them. Your saved cards are left out.</p>
       </Section>
-      {sheet && <CategorySheet {...sheet} onClose={() => setSheet(null)} />}
     </>
   );
 }

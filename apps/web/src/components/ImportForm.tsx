@@ -10,7 +10,7 @@ import { toast } from '../lib/ui-state';
 import { dayName, plainDay, today } from '../lib/words';
 import { Select } from './controls';
 import { Money } from './Money';
-import { Button, Problem, Sheet } from './ui';
+import { Bottom, Button, Problem, SubPage } from './ui';
 
 /**
  * What a new line becomes: "c:food" is a category, "a:<id>" a move to or from that account, "fix" a
@@ -161,16 +161,16 @@ function Review({ id, table, columns, onClose }: { id: string; table: Table; col
         </p>
       )}
       <Problem error={save.error} />
-      <div className="sticky bottom-0 -mx-6 bg-surface px-6 pt-2 pb-3">
+      <Bottom>
         <Button className="w-full" busy={save.isPending} disabled={!kept.length && gap !== 0} onClick={() => save.mutate()}>
           {kept.length ? `Add ${kept.length}` : 'Mark as matched'}
         </Button>
-      </div>
+      </Bottom>
     </div>
   );
 }
 
-export function ImportSheet({ id, onClose }: { id: string; onClose: () => void }) {
+export function ImportForm({ id, onClose }: { id: string; onClose: () => void }) {
   const account = useBooks().accounts.get(id)!;
   const [table, setTable] = useState<Table | null>(null);
   const [columns, setColumns] = useState<Columns | null>(null);
@@ -182,7 +182,7 @@ export function ImportSheet({ id, onClose }: { id: string; onClose: () => void }
     },
   });
   return (
-    <Sheet title={`${account.name} statement`} onClose={onClose}>
+    <SubPage title={`${account.name} statement`} onBack={onClose}>
       {!table ? (
         <div className="space-y-5">
           <p className="text-muted">Download the statement from your bank as Excel or CSV, then choose it here. It's read on this device and the file isn't sent anywhere.</p>
@@ -197,6 +197,6 @@ export function ImportSheet({ id, onClose }: { id: string; onClose: () => void }
       ) : (
         <PickColumns table={table} onPick={setColumns} />
       )}
-    </Sheet>
+    </SubPage>
   );
 }

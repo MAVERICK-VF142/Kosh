@@ -1,6 +1,6 @@
 import { MAX_PAISE, type Day, type Group, type Line } from '@kosh/core';
 
-/** What the add sheet asks. Every payment it can make, it can also open again. */
+/** What the add page asks. Every payment it can make, it can also open again. */
 export interface Form {
   type: 'out' | 'in' | 'move';
   paise: number;
@@ -48,7 +48,7 @@ export function toLines(f: Form): Line[] {
   ];
 }
 
-/** Null for something this sheet can't show, such as a correction to a balance. */
+/** Null for something this page can't show, such as a correction to a balance. */
 export function fromGroup(g: Group, isPerson: (id: string) => boolean): Form | null {
   const base = { to: '', category: '', shares: [], charge: { paise: 0, category: 'fees' }, on: g.on, payee: g.payee, note: g.note, pending: g.status === 'pending' };
   const outs = g.lines.filter((l) => l.from && !l.to);

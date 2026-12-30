@@ -1,5 +1,6 @@
 import { emptyBooks, memoryDisk, Replica, type Books, type Change, type Clash, type SyncReply } from '@kosh/core';
 import { api, ApiFailure, isApp } from './api';
+import { hideCard } from './cards';
 import { emptyInbox } from './inbox';
 import { signedOut } from './session';
 import { store } from './store';
@@ -74,6 +75,7 @@ export function openBooks(userId: string): () => void {
   addEventListener('beforeunload', hold);
   return () => {
     closed = true;
+    hideCard();
     clearTimeout(timer);
     leave();
     replica = null;

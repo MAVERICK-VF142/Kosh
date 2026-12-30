@@ -1,5 +1,5 @@
 import { addDays, dayInMonth, type Day } from './dates';
-import { builtInCategories, type Account, type Category, type Checkpoint, type Group } from './records';
+import { builtInCategories, type Account, type Category, type Checkpoint, type Group, type SavedCard } from './records';
 
 /** Everything one person has. Deleted records aren't in it. All answers are worked out from this. */
 export interface Books {
@@ -7,10 +7,11 @@ export interface Books {
   categories: ReadonlyMap<string, Category>;
   groups: ReadonlyMap<string, Group>;
   checkpoints: ReadonlyMap<string, Checkpoint>;
+  savedCards: ReadonlyMap<string, SavedCard>;
 }
 export type Entry<T> = readonly [id: string, value: T];
 
-export const emptyBooks = (): Books => ({ accounts: new Map(), categories: new Map(), groups: new Map(), checkpoints: new Map() });
+export const emptyBooks = (): Books => ({ accounts: new Map(), categories: new Map(), groups: new Map(), checkpoints: new Map(), savedCards: new Map() });
 export const categoryOf = (books: Pick<Books, 'categories'>, key: string) => books.categories.get(key) ?? (Object.hasOwn(builtInCategories, key) ? builtInCategories[key] : undefined);
 
 /** What a payment does to one account: plus is money in. */

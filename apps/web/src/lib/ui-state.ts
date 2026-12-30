@@ -2,8 +2,16 @@ import type { Capture } from './capture';
 import type { FormStart } from './form';
 import { store } from './store';
 
-/** The add and edit sheet, which can be opened from anywhere. */
-export const entrySheet = store<{ id: string } | { start: FormStart; capture?: Capture; join?: string } | { paste: true } | null>(null);
+/** What the page for a new payment starts with. */
+export interface Draft {
+  start: FormStart;
+  capture?: Capture;
+  join?: string;
+}
+export const draft = store<Draft | null>(null);
+
+/** A half-done match, kept while the person looks at a payment that may explain the difference. */
+export const matching = store<{ id: string; on: string; typed: string; below: boolean } | null>(null);
 
 export interface Message {
   text: string;

@@ -46,12 +46,11 @@ async function open() {
     return r.result.value;
   };
 }
-const root = `(document.querySelector('dialog[open]') ?? document)`;
 const press = (label) =>
-  until(`button ${label}`, () => page(`(() => { const b = [...${root}.querySelectorAll('button, a, label')].find((x) => (x.getAttribute('aria-label') ?? x.textContent).trim() === ${JSON.stringify(label)}); b?.click(); return Boolean(b); })()`));
+  until(`button ${label}`, () => page(`(() => { const b = [...document.querySelectorAll('button, a, label')].find((x) => (x.getAttribute('aria-label') ?? x.textContent).trim() === ${JSON.stringify(label)}); b?.click(); return Boolean(b); })()`));
 const type = (label, value) =>
   until(`field ${label}`, () =>
-    page(`(() => { const l = [...${root}.querySelectorAll('label')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); const i = l && document.getElementById(l.htmlFor); if (!i) return false;
+    page(`(() => { const l = [...document.querySelectorAll('label')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); const i = l && document.getElementById(l.htmlFor); if (!i) return false;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`));
 const shows = (text) => until(`"${text}" on screen`, () => page(`document.body.innerText.includes(${JSON.stringify(text)})`));
 async function spend(amount) {
@@ -59,7 +58,7 @@ async function spend(amount) {
   await type('Amount', amount);
   await press('Groceries');
   await press('Save');
-  await until('the sheet closes', () => page(`!document.querySelector('dialog[open]')`));
+  await until('the page closes', () => page(`location.pathname !== '/add'`));
 }
 // The phone reaches the server through this relay, so "no internet" can also cut open connections.
 let up = true;
@@ -159,14 +158,27 @@ async function run() {
   const message = 'Sent Rs.75.50 From HDFC Bank A/C *4821 To SHARMA STORE On 30/12/26 Ref 636412345678';
   share(['--es', 'android.intent.extra.TEXT', quote(message)], 'text/plain');
   await shows('Check and save');
-  await until('the amount is filled in', () => page(`document.querySelector('dialog[open] input[inputmode=decimal]').value === '75.50'`));
+  await until('the amount is filled in', () => page(`document.querySelector('main input[inputmode=decimal]').value === '75.50'`));
   await press('Groceries');
   await press('Save');
   await shows('₹774.50');
   share(['--es', 'android.intent.extra.TEXT', quote(message)], 'text/plain');
   await shows('Already saved');
-  await press('Close');
-  step('a shared message fills in the sheet, once');
+  await press('Back');
+  step('a shared message fills in the page, once');
+
+  await press('Accounts');
+  await until('the saved cards link', () => page(`(() => { const a = [...document.querySelectorAll('main a')].find((x) => x.textContent.includes('Saved cards')); a?.click(); return Boolean(a); })()`));
+  await press('Add a card');
+  for (const [label, value] of [['Name for this card', 'Trialcard'], ['Card number', '4111 1111 1111 1111'], ['Expiry', '09/29'], ['Name on the card', 'TEST PERSON'], ['Make a card password', 'silver kettle four'], ['Card password again', 'silver kettle four']]) await type(label, value);
+  await press('Save card');
+  await until('the card is listed', () => page(`location.pathname === '/cards' && document.body.innerText.includes('Trialcard')`));
+  await page(`document.querySelector('main ul a').click()`);
+  await type('Card password', 'silver kettle four');
+  await press('Show card details');
+  await shows('4111 1111 1111 1111');
+  step('a card is locked and opened again');
+  await press('Home');
 
   const drawn = await page(`(() => { const c = document.createElement('canvas'); c.width = 1080; c.height = 1500; const p = c.getContext('2d'); p.fillStyle = '#fff'; p.fillRect(0, 0, 1080, 1500); p.fillStyle = '#111';
     [['To Tea Stall', 60], ['₹24.50', 130], ['Completed', 44], ['30 Dec 2026, 6:42 pm', 44], ['HDFC Bank 4821', 44], ['UPI transaction ID', 40], ['636498765432', 44]].reduce((y, [t, size]) => { p.font = size + 'px sans-serif'; p.fillText(t, 90, y + size); return y + size * 2; }, 90);
@@ -175,9 +187,11 @@ async function run() {
   adb('push', 'receipt.png', '/sdcard/Pictures/receipt.png');
   adb('shell', 'content call --method scan_volume --uri content://media --arg external_primary');
   const picture = await until('Android knows the picture', () => /_id=(\d+)/.exec(adb('shell', `content query --uri content://media/external/images/media --projection _id --where "_display_name='receipt.png'"`))?.[1]);
-  share(['--eu', 'android.intent.extra.STREAM', `content://media/external/images/media/${picture}`, '--grant-read-uri-permission'], 'image/png');
+  // The share menu lets Kosh open the picture. `am` does that only for the address in -d.
+  const address = `content://media/external/images/media/${picture}`;
+  share(['-d', address, '--eu', 'android.intent.extra.STREAM', address, '--grant-read-uri-permission'], 'image/png');
   await shows('Check and save');
-  const read = await page(`[...document.querySelectorAll('dialog[open] input')].map((i) => i.value).join(' | ')`);
+  const read = await page(`[...document.querySelectorAll('main input')].map((i) => i.value).join(' | ')`);
   console.log(`  read from the picture: ${read}`);
   if (!read.includes('24.5') || !read.includes('Tea Stall') || !read.includes('2026-12-30')) throw new Error('The picture was read wrong');
   await press("Don't save this one");

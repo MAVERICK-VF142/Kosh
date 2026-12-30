@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.net.Uri;
+import android.util.Log;
 import androidx.core.content.IntentCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -73,12 +74,17 @@ public class SharedPlugin extends Plugin {
             reader
                 .process(InputImage.fromFilePath(getContext(), picture))
                 .addOnSuccessListener(result -> tell(inOrder(result)))
-                .addOnFailureListener(error -> tell(""))
+                .addOnFailureListener(error -> unread(error))
                 .addOnCompleteListener(done -> reader.close());
         } catch (Exception unreadable) {
             reader.close();
-            tell("");
+            unread(unreadable);
         }
+    }
+
+    private void unread(Exception why) {
+        Log.w("Kosh", "A shared picture couldn't be read", why);
+        tell("");
     }
 
     /** Top to bottom, then left to right, one line each. */

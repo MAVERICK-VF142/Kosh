@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { settle, useBooks } from '../lib/books';
 import { dayName, describe } from '../lib/words';
 import { Money } from './Money';
-import { Button, Problem, Sheet } from './ui';
+import { Button, Problem, SubPage } from './ui';
 
 function Side({ title, clash, body, books }: { title: string; clash: Clash; body: Clash['mine']; books: Books }) {
   const d = body && clash.kind === 'group' ? describe(body as Group, books) : null;
@@ -27,7 +27,7 @@ function Side({ title, clash, body, books }: { title: string; clash: Clash; body
 }
 
 /** Two versions of one thing. The person picks; Kosh never mixes them. */
-export function ClashSheet({ clash, onClose }: { clash: Clash; onClose: () => void }) {
+export function ClashForm({ clash, onClose }: { clash: Clash; onClose: () => void }) {
   const books = useBooks();
   const pick = useMutation({ mutationFn: (keep: 'mine' | 'theirs' | 'both') => settle(clash, keep), onSuccess: onClose });
   const choose = (keep: 'mine' | 'theirs' | 'both', text: string) => (
@@ -36,7 +36,7 @@ export function ClashSheet({ clash, onClose }: { clash: Clash; onClose: () => vo
     </Button>
   );
   return (
-    <Sheet title={clash.message ? "This couldn't be saved" : 'Changed in two places'} onClose={onClose}>
+    <SubPage title={clash.message ? "This couldn't be saved" : 'Changed in two places'} onBack={onClose}>
       <div className="space-y-4">
         <p className="text-muted">{clash.message ?? 'You changed this here, and it was also changed on another device. Which one is right?'}</p>
         <Side title="From this device" clash={clash} body={clash.mine} books={books} />
@@ -46,6 +46,6 @@ export function ClashSheet({ clash, onClose }: { clash: Clash; onClose: () => vo
         {choose('theirs', clash.theirs ? 'Keep the saved one' : 'Leave it out')}
         {!clash.message && clash.kind === 'group' && clash.mine && clash.theirs && choose('both', 'Keep both')}
       </div>
-    </Sheet>
+    </SubPage>
   );
 }

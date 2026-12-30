@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { queries, useSignedIn } from '../lib/session';
 import { CopyButton } from './RecoveryCode';
-import { Button, Field, Problem, Sheet } from './ui';
+import { Button, Field, Problem, SubPage } from './ui';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => LETTERS[b % 32]).join('');
@@ -30,6 +30,7 @@ function Qr({ text }: { text: string }) {
 
 export function Authenticator({ onClose }: { onClose: () => void }) {
   const me = useSignedIn();
+  const [on] = useState(me.authenticator);
   const [secret] = useState(newKey);
   const done = () => {
     void queries.invalidateQueries();
@@ -37,12 +38,12 @@ export function Authenticator({ onClose }: { onClose: () => void }) {
   };
   const save = useMutation({
     mutationFn: (v: Record<string, string>) =>
-      me.authenticator ? api('POST', '/auth/authenticator/off', { password: v.password! }) : api('POST', '/auth/authenticator', { password: v.password!, code: v.code!, secret }),
+      on ? api('POST', '/auth/authenticator/off', { password: v.password! }) : api('POST', '/auth/authenticator', { password: v.password!, code: v.code!, secret }),
     onSuccess: done,
   });
   const uri = `otpauth://totp/Kosh:${encodeURIComponent(me.email)}?secret=${secret}&issuer=Kosh`;
   return (
-    <Sheet title={me.authenticator ? 'Turn off codes?' : 'Authenticator codes'} onClose={onClose}>
+    <SubPage title={on ? 'Turn off codes?' : 'Authenticator codes'} onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e) => {
@@ -50,7 +51,7 @@ export function Authenticator({ onClose }: { onClose: () => void }) {
           save.mutate(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>);
         }}
       >
-        {me.authenticator ? (
+        {on ? (
           <p className="text-muted">Signing in will need only your password.</p>
         ) : (
           <>
@@ -64,12 +65,12 @@ export function Authenticator({ onClose }: { onClose: () => void }) {
           </>
         )}
         <Field label="Your password" name="password" type="password" autoComplete="current-password" required />
-        {!me.authenticator && <p className="text-sm text-muted">Lost that app? Your recovery code gets you back in, so keep it somewhere safe. Your other devices will be signed out.</p>}
+        {!on && <p className="text-sm text-muted">Lost that app? Your recovery code gets you back in, so keep it somewhere safe. Your other devices will be signed out.</p>}
         <Problem error={save.error} />
-        <Button type="submit" look={me.authenticator ? 'danger' : 'main'} className="w-full" busy={save.isPending}>
-          {me.authenticator ? 'Turn off' : 'Turn on'}
+        <Button type="submit" look={on ? 'danger' : 'main'} className="w-full" busy={save.isPending}>
+          {on ? 'Turn off' : 'Turn on'}
         </Button>
       </form>
-    </Sheet>
+    </SubPage>
   );
 }

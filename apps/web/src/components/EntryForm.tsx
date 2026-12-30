@@ -4,46 +4,52 @@ import {
 } from '@kosh/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
+import { Link, Navigate } from '@tanstack/react-router';
 import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { commit, useBooks } from '../lib/books';
 import type { Capture } from '../lib/capture';
 import { fromGroup, toLines, type Form, type FormStart } from '../lib/form';
 import { done, take } from '../lib/inbox';
-import { entrySheet, toast } from '../lib/ui-state';
+import { draft, toast, type Draft } from '../lib/ui-state';
 import { dayName, describe, sorted, today } from '../lib/words';
 import { AccountSelect, AmountField, Choices, Select } from './controls';
 import { Money } from './Money';
-import { Button, Field, Problem, Sheet } from './ui';
+import { Bottom, Button, ButtonLink, Field, Problem, SubPage } from './ui';
 
-export function EntrySheet() {
-  const open = entrySheet.use();
-  if (!open) return null;
-  // Only itself: a payment shared a moment later may have opened the next sheet already.
-  const close = () => entrySheet.get() === open && entrySheet.set(null);
-  if ('paste' in open) return <Paste onClose={close} />;
-  if ('id' in open) return <Existing key={open.id} id={open.id} onClose={close} />;
-  return <New key={open.capture?.id ?? 'new'} {...open} onClose={close} />;
+/** A new payment, or a shared one to check. */
+export function AddPayment({ onClose }: { onClose: () => void }) {
+  const open = draft.use();
+  // Closing clears the draft, but this page still shows for a moment.
+  const [shown, setShown] = useState<Draft>(open ?? { start: {} });
+  if (open && open !== shown) setShown(open);
+  // Only itself: a payment shared a moment later may have taken this page already.
+  const close = () => {
+    if (draft.get() && draft.get() !== shown) return;
+    draft.set(null);
+    onClose();
+  };
+  return <New key={shown.capture?.id ?? 'new'} {...shown} onClose={close} />;
 }
 
 /** A second half of a transfer becomes an edit of the first half. */
-function New({ start, capture, join, onClose }: { start: FormStart; capture?: Capture; join?: string; onClose: () => void }) {
+function New({ start, capture, join, onClose }: Draft & { onClose: () => void }) {
   const books = useBooks();
   const [before] = useState(() => (join ? books.groups.get(join) : undefined));
   return <Editor start={start} capture={capture} id={before && join} before={before} onClose={onClose} />;
 }
 
-function Paste({ onClose }: { onClose: () => void }) {
+export function Paste({ onClose }: { onClose: () => void }) {
+  const { accounts } = useBooks();
   const [say, setSay] = useState<string | null>(null);
+  if (!accounts.size) return <NoAccounts onClose={onClose} />;
   return (
-    <Sheet title="Paste payment text" onClose={onClose}>
+    <SubPage title="Paste payment text" onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          const problem = take(String(new FormData(e.currentTarget).get('text')));
-          setSay(problem);
-          if (!problem) onClose();
+          setSay(take(String(new FormData(e.currentTarget).get('text')))); // what it read opens by itself
         }}
       >
         <div>
@@ -58,9 +64,18 @@ function Paste({ onClose }: { onClose: () => void }) {
           Read it
         </Button>
       </form>
-    </Sheet>
+    </SubPage>
   );
 }
+
+const NoAccounts = ({ onClose }: { onClose: () => void }) => (
+  <SubPage title="Add an account first" onBack={onClose}>
+    <p className="mb-5 text-muted">Kosh needs to know where the money comes from: your bank, card or cash.</p>
+    <ButtonLink to="/accounts/new" replace className="w-full">
+      Add an account
+    </ButtonLink>
+  </SubPage>
+);
 
 const text = (paise: number) => (paise ? (paise / 100).toFixed(paise % 100 ? 2 : 0) : '');
 
@@ -117,7 +132,6 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
   const [shares, setShares] = useState(() => form.shares.map((s) => ({ person: s.person, amount: text(s.paise) })));
   const [more, setMore] = useState(Boolean((id || capture) && (form.payee || form.note || form.pending)));
   const [sure, setSure] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
   const set = (change: Partial<Form>) => {
     setForm((f) => ({ ...f, ...change }));
     setSure(null);
@@ -159,7 +173,7 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
       ].filter(Boolean).join(' ');
       if (warning && warned !== warning) {
         setSure(warning);
-        return;
+        return false;
       }
       const key = id ?? newId();
       const account = full.type === 'in' || full.type === 'out' ? full.account : full.to;
@@ -175,25 +189,20 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
         text: `Saved. ${books.accounts.get(account)?.name}: ${formatPaise(now)}`,
         undo: () => commit({ kind: 'group', id: key, body: before ?? null }),
       });
-      setLeaving(true);
-      setTimeout(onClose, 260);
+      onClose();
+      return true;
     },
   });
 
-  if (!books.accounts.size)
-    return (
-      <Sheet title="Add an account first" onClose={onClose}>
-        <p className="text-muted">Kosh needs to know where the money comes from. Add your bank, card or cash in Accounts, then come back.</p>
-      </Sheet>
-    );
+  if (!books.accounts.size) return <NoAccounts onClose={onClose} />;
 
   return (
-    <Sheet title={capture ? (id ? 'Both halves of a transfer' : 'Check and save') : id ? 'Edit' : 'Add'} onClose={onClose} leaving={leaving}>
+    <SubPage title={capture ? (id ? 'Both halves of a transfer' : 'Check and save') : id ? 'Edit' : 'Add'} onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          if (!leaving && !save.isPending) save.mutate(sure);
+          if (!save.isPending && !save.data) save.mutate(sure);
         }}
       >
         <AmountField big label="Amount" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(null))} autoFocus={!id && !capture} required />
@@ -274,9 +283,9 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
         )}
 
         {!id && !capture && (
-          <button type="button" className="block min-h-12 font-semibold underline underline-offset-4" onClick={() => entrySheet.set({ paste: true })}>
+          <Link to="/paste" replace className="flex min-h-12 items-center font-semibold underline underline-offset-4">
             Paste payment text
-          </button>
+          </Link>
         )}
         {capture && (
           <button type="button" className="block min-h-12 font-semibold underline underline-offset-4" onClick={() => (done(capture.id), onClose())}>
@@ -288,13 +297,13 @@ function Editor({ start, id, before, capture, onClose }: { start: FormStart; id?
           {sure}
         </p>
         <Problem error={save.error} />
-        <div className="sticky bottom-0 -mx-6 bg-surface px-6 pt-2 pb-3">
+        <Bottom>
           <Button type="submit" busy={save.isPending} className="w-full">
             {sure ? 'Save anyway' : 'Save'}
           </Button>
-        </div>
+        </Bottom>
       </form>
-    </Sheet>
+    </SubPage>
   );
 }
 
@@ -336,33 +345,34 @@ function History({ id }: { id: string }) {
   );
 }
 
-function Existing({ id, onClose }: { id: string; onClose: () => void }) {
+export function Payment({ id, onClose }: { id: string; onClose: () => void }) {
   const books = useBooks();
-  const [mode, setMode] = useState<'view' | 'edit' | 'refund'>('view');
   const [history, setHistory] = useState(false);
   const [sure, setSure] = useState(false);
-  const group = books.groups.get(id);
+  const live = books.groups.get(id);
+  const [first] = useState(live);
   const act = useMutation({
     mutationFn: async (body: Group | null) => {
+      const before = live!;
       await commit({ kind: 'group', id, body });
-      toast.set({ text: body ? 'Saved' : 'Deleted', undo: () => commit({ kind: 'group', id, body: group! }) });
+      toast.set({ text: body ? 'Saved' : 'Deleted', undo: () => commit({ kind: 'group', id, body: before }) });
       onClose();
     },
   });
+  // Deleted here: it stays on screen until the page has left.
+  const group = live ?? (act.isIdle ? undefined : first);
   if (!group)
     return (
-      <Sheet title="Not here any more" onClose={onClose}>
+      <SubPage title="Not here any more" onBack={onClose}>
         <p className="text-muted">This payment was deleted on another device.</p>
-      </Sheet>
+      </SubPage>
     );
   const form = fromGroup(group, (a) => books.accounts.get(a)?.kind === 'person');
-  if (mode === 'edit' && form) return <Editor start={form} id={id} before={group} onClose={onClose} />;
-  if (mode === 'refund') return <Refund id={id} group={group} onClose={onClose} />;
   const d = describe(group, books);
   const settled = disturbs(books, group, null)[0]?.[1];
   const refunded = refundedSoFar(books, id);
   return (
-    <Sheet title={d.title} onClose={onClose}>
+    <SubPage title={d.title} onBack={onClose}>
       <div className="space-y-5">
         <div>
           <p className="text-4xl">
@@ -421,14 +431,14 @@ function Existing({ id, onClose }: { id: string; onClose: () => void }) {
               </>
             )}
             {form && (
-              <Button look="quiet" onClick={() => setMode('edit')}>
+              <ButtonLink look="quiet" to="/entries/$id/edit" params={{ id }}>
                 Edit
-              </Button>
+              </ButtonLink>
             )}
             {d.kind === 'out' && group.status === 'posted' && (
-              <Button look="quiet" onClick={() => setMode('refund')}>
+              <ButtonLink look="quiet" to="/entries/$id/refund" params={{ id }}>
                 Refund
-              </Button>
+              </ButtonLink>
             )}
             <Button look="quiet" aria-expanded={history} onClick={() => setHistory(!history)}>
               Changes
@@ -439,8 +449,19 @@ function Existing({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         )}
       </div>
-    </Sheet>
+    </SubPage>
   );
+}
+
+export function EditPayment({ id, onClose }: { id: string; onClose: () => void }) {
+  const books = useBooks();
+  const [group] = useState(books.groups.get(id));
+  const form = group && fromGroup(group, (a) => books.accounts.get(a)?.kind === 'person');
+  return form ? <Editor start={form} id={id} before={group} onClose={onClose} /> : <Navigate to="/entries/$id" params={{ id }} replace />;
+}
+export function RefundPayment({ id, onClose }: { id: string; onClose: () => void }) {
+  const [group] = useState(useBooks().groups.get(id));
+  return group?.lines.some((l) => l.from && !l.to) ? <Refund id={id} group={group} onClose={onClose} /> : <Navigate to="/entries/$id" params={{ id }} replace />;
 }
 
 /** Money coming back for something bought. It lowers that category instead of counting as income. */
@@ -465,7 +486,7 @@ function Refund({ id, group, onClose }: { id: string; group: Group; onClose: () 
     },
   });
   return (
-    <Sheet title="Refund" onClose={onClose}>
+    <SubPage title="Refund" onBack={onClose}>
       <form className="space-y-5" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         <AmountField big label="Amount refunded" value={amount} onChange={(e) => (setAmount(e.target.value), setSure(false))} required />
         <AccountSelect label="Into" value={account} onChange={setAccount} />
@@ -478,6 +499,6 @@ function Refund({ id, group, onClose }: { id: string; group: Group; onClose: () 
           {sure ? 'Save anyway' : 'Save'}
         </Button>
       </form>
-    </Sheet>
+    </SubPage>
   );
 }

@@ -59,7 +59,7 @@ export const records = sqliteTable(
   {
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     id: text('id').notNull(),
-    kind: text('kind', { enum: ['account', 'category', 'group', 'checkpoint'] }).notNull(),
+    kind: text('kind', { enum: ['account', 'category', 'group', 'checkpoint', 'savedCard'] }).notNull(),
     version: integer('version').notNull(),
     seq: integer('seq').notNull(),
     body: text('body', { mode: 'json' }),
@@ -67,7 +67,7 @@ export const records = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.id] }), uniqueIndex('records_seq').on(t.userId, t.seq)],
 );
 
-/** Every version there ever was. Only ever added to. */
+/** Every version there ever was. Only ever added to, except saved cards, which keep only the latest. */
 export const revisions = sqliteTable(
   'revisions',
   {

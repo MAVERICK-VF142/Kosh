@@ -1,15 +1,15 @@
 import type { CodeLink, Device, Me, RecoveryCode as Code, ServerUser } from '@kosh/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, Navigate, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CopyButton, RecoveryCode } from '../components/RecoveryCode';
-import { Authenticator } from '../components/Authenticator';
 import { BooksSettings } from '../components/BooksSettings';
-import { Button, Field, Page, Problem, Row, RowButton, Section, Sheet } from '../components/ui';
+import { Button, ButtonLink, Field, Page, Problem, Row, RowButton, RowLink, Section, SubPage } from '../components/ui';
 import { api, getServer, isApp } from '../lib/api';
 import { closeForGood, unsaved } from '../lib/books';
 import { queries, useSignedIn } from '../lib/session';
+import { store } from '../lib/store';
 import { setTheme, useTheme } from '../lib/theme';
 
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -40,19 +40,28 @@ interface Shared extends CodeLink {
   who: string;
 }
 
-function LinkSheet({ link, onClose }: { link: Shared; onClose: () => void }) {
+const newLink = store<Shared | null>(null);
+/** The link is shown once: leaving this page forgets it. */
+export function LinkPage({ onClose }: { onClose: () => void }) {
+  const [link] = useState(newLink.get);
+  useEffect(() => newLink.set(null), []);
+  if (!link) return <Navigate to="/settings" replace />;
   const url = `${getServer()}/${link.path}#${link.code}`;
   return (
-    <Sheet title={link.path === 'join' ? 'Invite link' : `Reset link for ${link.who}`} onClose={onClose}>
+    <SubPage title={link.path === 'join' ? 'Invite link' : `Reset link for ${link.who}`} onBack={onClose}>
       <p className="mb-4 text-muted">Send this privately. It works once, until {day.format(link.expiresAt)}, and won't be shown again.</p>
       <p className="mb-5 rounded-control border border-line p-4 break-all select-all">{url}</p>
       <CopyButton text={url} label="Copy link" />
-    </Sheet>
+    </SubPage>
   );
 }
 
 function ServerPeople({ me }: { me: Me }) {
-  const [link, setLink] = useState<Shared | null>(null);
+  const go = useNavigate();
+  const setLink = (link: Shared) => {
+    newLink.set(link);
+    void go({ to: '/settings/link' });
+  };
   const list = useQuery({ queryKey: ['users'], queryFn: () => api<ServerUser[]>('GET', '/admin/users') });
   const invite = useMutation({
     mutationFn: () => api<CodeLink>('POST', '/admin/invites'),
@@ -86,14 +95,13 @@ function ServerPeople({ me }: { me: Me }) {
         Invite someone
       </Button>
       <p className="mb-3 text-sm text-muted">Kosh never shows people each other's money. But because you run this server, you could reach its data or reset a password, so only invite people who trust you. They're told when you reset theirs.</p>
-      {link && <LinkSheet link={link} onClose={() => setLink(null)} />}
     </Section>
   );
 }
 
 const field = (e: FormEvent<HTMLFormElement>, name: string) => String(new FormData(e.currentTarget).get(name));
 
-function ChangePassword({ onClose }: { onClose: () => void }) {
+export function ChangePassword({ onClose }: { onClose: () => void }) {
   const save = useMutation({
     mutationFn: (v: { current: string; password: string }) => api('POST', '/auth/password', v),
     onSuccess: () => {
@@ -102,7 +110,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
     },
   });
   return (
-    <Sheet title="Change password" onClose={onClose}>
+    <SubPage title="Change password" onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e) => {
@@ -117,14 +125,14 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
           Save password
         </Button>
       </form>
-    </Sheet>
+    </SubPage>
   );
 }
 
-function NewRecoveryCode({ onClose }: { onClose: () => void }) {
+export function NewRecoveryCode({ onClose }: { onClose: () => void }) {
   const make = useMutation({ mutationFn: (password: string) => api<Code>('POST', '/auth/recovery-code', { password }) });
   return (
-    <Sheet title="New recovery code" onClose={onClose}>
+    <SubPage title="New recovery code" onBack={onClose}>
       {make.data ? (
         <RecoveryCode code={make.data.recoveryCode} done="I've saved it" onDone={onClose} />
       ) : (
@@ -143,7 +151,7 @@ function NewRecoveryCode({ onClose }: { onClose: () => void }) {
           </Button>
         </form>
       )}
-    </Sheet>
+    </SubPage>
   );
 }
 
@@ -167,13 +175,13 @@ function Appearance() {
   );
 }
 
-function DeleteAccount({ onClose }: { onClose: () => void }) {
+export function DeleteAccount({ onClose }: { onClose: () => void }) {
   const remove = useMutation({
     mutationFn: (password: string) => api('POST', '/auth/delete-account', { password }),
     onSuccess: closeForGood,
   });
   return (
-    <Sheet title="Delete your account?" onClose={onClose}>
+    <SubPage title="Delete your account?" onBack={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e) => {
@@ -188,13 +196,12 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
           Delete account
         </Button>
       </form>
-    </Sheet>
+    </SubPage>
   );
 }
 
 export function Settings() {
   const me = useSignedIn();
-  const [sheet, setSheet] = useState<'password' | 'recovery' | 'codes' | 'delete' | null>(null);
   const [losing, setLosing] = useState(0);
   const logout = useMutation({
     mutationFn: async (anyway: boolean) => {
@@ -218,13 +225,13 @@ export function Settings() {
         <ul>
           <Row title={me.name} detail={me.email} />
           <Row title="Password">
-            <RowButton label="Change" about="password" onClick={() => setSheet('password')} />
+            <RowLink label="Change" about="password" to="/settings/password" />
           </Row>
           <Row title="Authenticator codes" detail={me.authenticator ? 'On' : 'Off'}>
-            <RowButton label={me.authenticator ? 'Turn off' : 'Turn on'} about="authenticator codes" onClick={() => setSheet('codes')} />
+            <RowLink label={me.authenticator ? 'Turn off' : 'Turn on'} about="authenticator codes" to="/settings/authenticator" />
           </Row>
           <Row title="Recovery code">
-            <RowButton label="Replace" about="recovery code" onClick={() => setSheet('recovery')} />
+            <RowLink label="Replace" about="recovery code" to="/settings/recovery-code" />
           </Row>
           {isApp && <Row title="Server" detail={getServer() ?? ''} />}
         </ul>
@@ -241,14 +248,10 @@ export function Settings() {
         <Button look="quiet" busy={logout.isPending} onClick={() => logout.mutate(losing > 0)}>
           {losing ? 'Sign out anyway' : 'Sign out'}
         </Button>
-        <Button look="danger" onClick={() => setSheet('delete')}>
+        <ButtonLink look="danger" to="/settings/delete-account">
           Delete account
-        </Button>
+        </ButtonLink>
       </div>
-      {sheet === 'password' && <ChangePassword onClose={() => setSheet(null)} />}
-      {sheet === 'codes' && <Authenticator onClose={() => setSheet(null)} />}
-      {sheet === 'recovery' && <NewRecoveryCode onClose={() => setSheet(null)} />}
-      {sheet === 'delete' && <DeleteAccount onClose={() => setSheet(null)} />}
     </Page>
   );
 }

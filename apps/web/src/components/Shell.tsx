@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation } from '@tanstack/react-router';
+import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { House, Landmark, Plus, ReceiptIndianRupee, UsersRound } from 'lucide-react';
 import { useEffect, type CSSProperties } from 'react';
 import { openBooks, startAgain, useOpen } from '../lib/books';
@@ -6,9 +6,9 @@ import { isApp } from '../lib/api';
 import { useSignedIn } from '../lib/session';
 import { planFor } from '../lib/capture';
 import { arrived, done, inbox } from '../lib/inbox';
-import { entrySheet, toast } from '../lib/ui-state';
+import { useAddPayment } from '../lib/nav';
+import { toast } from '../lib/ui-state';
 import { today } from '../lib/words';
-import { EntrySheet } from './EntrySheet';
 import { Toast } from './Toast';
 import { Button } from './ui';
 
@@ -18,6 +18,8 @@ const tabs = [
   { to: '/people', label: 'People', Icon: UsersRound },
   { to: '/accounts', label: 'Accounts', Icon: Landmark },
 ] as const;
+
+const browsing = /^\/(activity|people|settings|cards(\/[\da-f-]{36})?|accounts(\/[\da-f-]{36})?|entries\/[\da-f-]{36})?$/;
 
 /** Says so when changes can't reach the server, so nobody closes the page thinking they did. */
 function Waiting() {
@@ -30,7 +32,9 @@ function Waiting() {
 }
 
 /** Opens a shared payment as soon as there are books to put it in. */
-function useArrivals() {
+function useArrivals(path: string) {
+  const add = useAddPayment();
+  const go = useNavigate();
   const { books, ready } = useOpen();
   const id = arrived.use();
   useEffect(() => {
@@ -39,11 +43,13 @@ function useArrivals() {
     const capture = inbox.get().find((c) => c.id === id);
     if (!capture) return;
     const plan = planFor(books, capture.payment, today());
-    if (!('already' in plan)) return entrySheet.set({ start: plan.start, capture, ...('join' in plan && { join: plan.join }) });
+    // Takes the place of a page that was only on the way here.
+    const replace = path === '/paste' || path === '/add';
+    if (!('already' in plan)) return add({ start: plan.start, capture, ...('join' in plan && { join: plan.join }) }, replace);
     done(id);
-    entrySheet.set({ id: plan.already });
+    void go({ to: '/entries/$id', params: { id: plan.already }, replace });
     toast.set({ text: 'Already saved' });
-  }, [id, ready, books]);
+  }, [id, ready, books, path, add, go]);
 }
 
 function Stuck() {
@@ -60,23 +66,30 @@ function Stuck() {
 
 export function Shell() {
   const { stuck } = useOpen();
-  useArrivals();
   const me = useSignedIn().id;
   useEffect(() => openBooks(me), [me]);
   const path = useLocation({ select: (l) => l.pathname });
+  useArrivals(path);
+  const add = useAddPayment();
+  // On a phone, a page for doing one thing has the whole screen.
+  const tabbed = browsing.test(path);
+  // News about the last thing would cover the fields of the next.
+  useEffect(() => {
+    if (!tabbed) toast.set(null);
+  }, [tabbed]);
   const here = tabs.findIndex((t) => t.to === path);
   const row = here + 1; // on a computer the add button comes first
   const column = here < 2 ? here : here + 1; // on a phone it's in the middle
   return (
     <div className="lg:pl-60">
-      <main className="mx-auto max-w-xl px-5 pt-[calc(1rem+var(--top))] pb-[calc(8rem+var(--bottom))] lg:pt-12 lg:pb-12">
+      <main className={`mx-auto max-w-xl px-5 pt-[calc(1rem+var(--top))] ${tabbed ? 'pb-[calc(8rem+var(--bottom))]' : 'pb-[calc(1.5rem+var(--bottom))]'} lg:pt-12 lg:pb-12`}>
         <Waiting />
         {stuck ? <Stuck /> : <Outlet />}
       </main>
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 h-[calc(6.5rem+var(--bottom))] bg-linear-to-t from-ground from-45% to-transparent lg:hidden" />
+      <div aria-hidden="true" className={`${tabbed ? '' : 'hidden'} pointer-events-none fixed inset-x-0 bottom-0 h-[calc(6.5rem+var(--bottom))] bg-linear-to-t from-ground from-45% to-transparent lg:hidden`} />
       <nav
         aria-label="Main"
-        className="fixed inset-x-3 bottom-[calc(0.75rem+var(--bottom))] mx-auto max-w-md rounded-sheet border border-line bg-surface p-1.5 lg:inset-x-auto lg:top-4 lg:bottom-4 lg:left-4 lg:w-52 lg:p-2"
+        className={`${tabbed ? '' : 'max-lg:hidden'} fixed inset-x-3 bottom-[calc(0.75rem+var(--bottom))] mx-auto max-w-md rounded-sheet border border-line bg-surface p-1.5 lg:inset-x-auto lg:top-4 lg:bottom-4 lg:left-4 lg:w-52 lg:p-2`}
       >
         <ul className="relative grid grid-cols-5 lg:grid-cols-1 lg:gap-1">
           {here >= 0 && (
@@ -89,7 +102,7 @@ export function Shell() {
           <li className="relative order-3 grid place-items-center lg:order-1">
             <button
               type="button"
-              onClick={() => entrySheet.set({ start: {} })}
+              onClick={() => add({ start: {} }, path === '/add')}
               aria-label="Add a payment"
               className="grid size-14 place-items-center rounded-full bg-ink text-ground transition-[scale] duration-150 active:scale-90 motion-reduce:transition-none lg:flex lg:h-12 lg:w-full lg:items-center lg:gap-3 lg:rounded-[22px] lg:px-4 lg:font-semibold"
             >
@@ -112,7 +125,6 @@ export function Shell() {
         </ul>
       </nav>
       <Toast />
-      <EntrySheet />
     </div>
   );
 }

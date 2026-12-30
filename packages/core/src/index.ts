@@ -11,3 +11,4 @@ export * from './replica';
 export * from './export';
 export * from './read-payment';
 export * from './statement';
+export * from './card';

@@ -17,7 +17,7 @@ Text pairs were calculated: at least 5.5:1 on both backgrounds. `edge`, for outl
 | Token | UV light | Daylight | Use |
 | --- | --- | --- | --- |
 | `ground` | `#0F1038` | `#E9EBF7` | App background |
-| `surface` | `#1B1D55` | `#FFFFFF` | Sheets, lists, tab bar |
+| `surface` | `#1B1D55` | `#FFFFFF` | Lists, switches, tab bar |
 | `ink` | `#F0F1FF` | `#10123F` | Text |
 | `muted` | `#B0B4E3` | `#50547F` | Secondary text |
 | `edge` | `#7378C4` | `#7A7FAE` | Outlines of fields and quiet buttons |
@@ -59,7 +59,7 @@ Turn on `tnum` for every amount. Group digits the Indian way: ₹1,00,000. Show 
 
 ## Layout
 
-Left-aligned throughout, amounts right-aligned in lists. Spacing in steps of 4. Notes have 18 px corners, sheets and the floating tab bar 28, buttons 16, list rows none.
+Left-aligned throughout, amounts right-aligned in lists. Spacing in steps of 4. Notes have 18 px corners, lists and the floating tab bar 28, buttons 16, list rows none.
 
 ```
 ┌──────────────────────────┐   Tabs
@@ -90,7 +90,8 @@ Left-aligned throughout, amounts right-aligned in lists. Spacing in steps of 4. 
 | Home | Where the money is, what needs you, recent entries |
 | Activity | All entries by day, search, filters, spending by category |
 | Add | Amount pad first, then account and category |
-| Capture sheet | Check a shared payment |
+| Check and save | Check a shared payment |
+| Saved cards | Card numbers, locked with a card password |
 | People | Who owes whom, history, settle up |
 | Accounts | Each account; for cards the due amount, due date and limit |
 | Settings | Devices, app lock, categories, remembered shops, export |
@@ -100,7 +101,7 @@ Left-aligned throughout, amounts right-aligned in lists. Spacing in steps of 4. 
 - **A note appearing:** its lines unwind for about a second, then stop. Nothing moves on its own after that, which also saves battery.
 - **Touching a note:** the lines and thread follow the finger.
 - **Pulling a note from the stack:** 280 ms, follows the finger.
-- **Saving a capture:** the sheet folds down into its account's note, which shows the new balance. This is the signature moment.
+- **Saving:** goes back to where the person was, with a short message showing the new balance.
 - Everything else is 150–200 ms and only answers a tap. With reduced motion on, use a simple fade.
 
 ## Wording
@@ -123,3 +124,7 @@ Plain verbs, sentence case. A button keeps its name through the flow: **Save** l
 - Every screen has loading, empty, error and offline states.
 - Works from 320 px wide, with large system text, and clear of the notch and gesture bar.
 - An eye button hides all amounts, for use in public.
+
+## No popups
+
+Decided on 30 December 2026. Every action opens its own page with its own address and a back arrow. Questions such as "Delete this payment?" are asked on the page itself. On a phone, a page for doing one thing hides the tab bar. Pages are listed in `apps/web/src/main.tsx`.
